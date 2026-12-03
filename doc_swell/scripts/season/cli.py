@@ -5,11 +5,12 @@ Same pattern as the March pipeline's cli.py: Typer CLI with Rich output.
 Each step maps to a script's main() function, imported lazily.
 
 Usage:
-    python cli.py run                  # full pipeline (steps 1-3)
+    python cli.py run                  # full pipeline (steps 1-4)
     python cli.py run --from-step 2    # start at step 2
     python cli.py consolidate          # step 1 only
     python cli.py detect               # step 2 only
     python cli.py climatology          # step 3 only
+    python cli.py compare              # step 4 only
     python cli.py info                 # show config
     python cli.py --help               # list commands
 """
@@ -35,6 +36,7 @@ STEPS: dict[int, dict[str, str]] = {
     1: {"module": "01_consolidar_season",         "label": "Consolidate NetCDF to CSV"},
     2: {"module": "02_detectar_eventos_season",   "label": "Detect swell events"},
     3: {"module": "03_climatologia_mensal",       "label": "Compute monthly climatology"},
+    4: {"module": "04_comparar_temporadas",       "label": "Compare seasons"},
 }
 
 
@@ -60,8 +62,8 @@ def _import_step(step_num: int):
 
 @app.command()
 def run(
-    from_step: int = typer.Option(1, "--from-step", "-f", min=1, max=3, help="First step to run (1-3)"),
-    to_step: int = typer.Option(3, "--to-step", "-t", min=1, max=3, help="Last step to run (1-3)"),
+    from_step: int = typer.Option(1, "--from-step", "-f", min=1, max=4, help="First step to run (1-4)"),
+    to_step: int = typer.Option(4, "--to-step", "-t", min=1, max=4, help="Last step to run (1-4)"),
 ) -> None:
     """
     Run pipeline steps sequentially.
@@ -85,7 +87,7 @@ def run(
     console.print(f"Running steps {from_step} to {to_step} ({len(steps_to_run)} steps)\n")
 
     for num, step in steps_to_run.items():
-        console.rule(f"[bold cyan]Step {num}/3 — {step['label']}[/bold cyan]")
+        console.rule(f"[bold cyan]Step {num}/{len(STEPS)} — {step['label']}[/bold cyan]")
         start = time.perf_counter()
 
         try:
@@ -142,6 +144,19 @@ def climatology() -> None:
         if e.code and e.code != 0:
             raise typer.Exit(code=1)
     console.print("[green]Climatology complete[/green]")
+
+
+@app.command()
+def compare() -> None:
+    """Compare seasons side by side (step 4)."""
+    console.rule(f"[bold cyan]Step 4/{len(STEPS)} — Compare seasons[/bold cyan]")
+    main_fn = _import_step(4)
+    try:
+        main_fn()
+    except SystemExit as e:
+        if e.code and e.code != 0:
+            raise typer.Exit(code=1)
+    console.print("[green]Season comparison complete[/green]")
 
 
 @app.command()
