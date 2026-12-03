@@ -55,6 +55,7 @@ New terms and concepts encountered in this project.
 | **Scenario levels** | Different combinations of thresholds used to classify swell intensity. From "any relevant" (loose) to "exceptional" (strict). Each scenario answers a different question: "Will there be ANY swell?" vs "Will there be GREAT swell?" |
 | **Surfable window** | A continuous block of time with favorable conditions. Important for trip planning: a single hour of swell has less practical value than 12 hours. We calculate the probability of windows ≥3h, ≥6h, ≥12h, ≥24h. |
 | **ERA5 vs WW3 threshold calibration** | Because ERA5 uses mean period (~3-4s lower than peak period), the thresholds must be different. WW3 "period ≥ 12s" is roughly equivalent to ERA5 "period ≥ 9s". This calibration was derived by comparing the distributions of both datasets. |
+| **Unbalanced data coverage** | When different years have data for different months, statistics must account for it. Our 2021–2022 files only cover Jan–May (no Oct–Dec), while 2023–2026 cover the full season. The climatology script handles this correctly — it counts `total_years` per month individually (e.g. Oct has 6 years but Dec only has 5). Ignoring this would bias probabilities by mixing "no data" with "no events." |
 
 ---
 

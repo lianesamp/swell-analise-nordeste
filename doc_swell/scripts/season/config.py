@@ -70,8 +70,8 @@ MONTH_LABELS = {
 # Year range for the season analysis.
 # We download starting from the most recent year backwards.
 # This will grow as more years are downloaded.
-SEASON_YEAR_START = 2025
-SEASON_YEAR_END = 2025  # will become 2015 once all data is downloaded
+SEASON_YEAR_START = 2021
+SEASON_YEAR_END = 2026  # 6 seasons downloaded (2021-2026)
 
 # ---------------------------------------------------------------------------
 # Paths
