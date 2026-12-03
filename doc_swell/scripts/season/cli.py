@@ -37,6 +37,7 @@ STEPS: dict[int, dict[str, str]] = {
     2: {"module": "02_detectar_eventos_season",   "label": "Detect swell events"},
     3: {"module": "03_climatologia_mensal",       "label": "Compute monthly climatology"},
     4: {"module": "04_comparar_temporadas",       "label": "Compare seasons"},
+    5: {"module": "05_direccion_estacional",      "label": "Direction seasonality"},
 }
 
 
@@ -62,8 +63,8 @@ def _import_step(step_num: int):
 
 @app.command()
 def run(
-    from_step: int = typer.Option(1, "--from-step", "-f", min=1, max=4, help="First step to run (1-4)"),
-    to_step: int = typer.Option(4, "--to-step", "-t", min=1, max=4, help="Last step to run (1-4)"),
+    from_step: int = typer.Option(1, "--from-step", "-f", min=1, max=5, help="First step to run (1-5)"),
+    to_step: int = typer.Option(5, "--to-step", "-t", min=1, max=5, help="Last step to run (1-5)"),
 ) -> None:
     """
     Run pipeline steps sequentially.
@@ -157,6 +158,19 @@ def compare() -> None:
         if e.code and e.code != 0:
             raise typer.Exit(code=1)
     console.print("[green]Season comparison complete[/green]")
+
+
+@app.command()
+def direction() -> None:
+    """Analyze direction seasonality (step 5)."""
+    console.rule(f"[bold cyan]Step 5/{len(STEPS)} — Direction seasonality[/bold cyan]")
+    main_fn = _import_step(5)
+    try:
+        main_fn()
+    except SystemExit as e:
+        if e.code and e.code != 0:
+            raise typer.Exit(code=1)
+    console.print("[green]Direction analysis complete[/green]")
 
 
 @app.command()
