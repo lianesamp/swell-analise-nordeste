@@ -38,6 +38,7 @@ STEPS: dict[int, dict[str, str]] = {
     3: {"module": "03_climatologia_mensal",       "label": "Compute monthly climatology"},
     4: {"module": "04_comparar_temporadas",       "label": "Compare seasons"},
     5: {"module": "05_direccion_estacional",      "label": "Direction seasonality"},
+    6: {"module": "06_anatomia_eventos",          "label": "Event anatomy"},
 }
 
 
@@ -63,8 +64,8 @@ def _import_step(step_num: int):
 
 @app.command()
 def run(
-    from_step: int = typer.Option(1, "--from-step", "-f", min=1, max=5, help="First step to run (1-5)"),
-    to_step: int = typer.Option(5, "--to-step", "-t", min=1, max=5, help="Last step to run (1-5)"),
+    from_step: int = typer.Option(1, "--from-step", "-f", min=1, max=6, help="First step to run (1-6)"),
+    to_step: int = typer.Option(6, "--to-step", "-t", min=1, max=6, help="Last step to run (1-6)"),
 ) -> None:
     """
     Run pipeline steps sequentially.
@@ -171,6 +172,19 @@ def direction() -> None:
         if e.code and e.code != 0:
             raise typer.Exit(code=1)
     console.print("[green]Direction analysis complete[/green]")
+
+
+@app.command()
+def anatomy() -> None:
+    """Analyze event lifecycle, timing, and clustering (step 6)."""
+    console.rule(f"[bold cyan]Step 6/{len(STEPS)} -- Event anatomy[/bold cyan]")
+    main_fn = _import_step(6)
+    try:
+        main_fn()
+    except SystemExit as e:
+        if e.code and e.code != 0:
+            raise typer.Exit(code=1)
+    console.print("[green]Event anatomy complete[/green]")
 
 
 @app.command()

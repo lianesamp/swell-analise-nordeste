@@ -94,6 +94,8 @@ MONTHLY_CLIMATOLOGY_CSV = os.path.join(CLIMATOLOGY_DIR, "monthly_climatology.csv
 MONTHLY_SUMMARY_CSV = os.path.join(CLIMATOLOGY_DIR, "monthly_summary.csv")
 SEASON_COMPARISON_CSV = os.path.join(CLIMATOLOGY_DIR, "season_comparison.csv")
 DIRECTION_SEASONALITY_CSV = os.path.join(CLIMATOLOGY_DIR, "direction_seasonality.csv")
+EVENT_ANATOMY_CSV = os.path.join(CLIMATOLOGY_DIR, "event_anatomy.csv")
+EVENT_ANATOMY_SUMMARY_CSV = os.path.join(CLIMATOLOGY_DIR, "event_anatomy_summary.csv")
 
 # ---------------------------------------------------------------------------
 # File naming convention
