@@ -5,14 +5,12 @@ Open-Meteo is a free weather API that requires no API key for
 non-commercial use.  It uses the DWD (German Weather Service) global
 wave model at 28km resolution, updated twice daily.
 
-We fetch TOTAL wave_height (swell + wind waves) because that's what
-determines surf energy at Iracema.  The trade winds add significant
-chop that contributes to breaking.  SurfGuru's "Total Energy" chart
-(our calibration reference) also uses the combined total.
-
-We use SWELL direction for the direction filter — it's the swell
-from N/NE that reaches Iracema's north-facing beach.  Wind waves
-come from ESE (trade winds) and don't indicate surfability.
+We fetch swell-only variables (swell_wave_height, swell_wave_period,
+swell_wave_direction) rather than total wave_height.  Fortaleza has
+constant ~1.4m trade-wind chop from ESE that inflates total height
+but doesn't produce surfable waves at north-facing Iracema.  Using
+swell-only isolates the N/NE swell signal that actually reaches
+the beach — matching what SurfGuru shows for this spot.
 
 Docs: https://open-meteo.com/en/docs/marine-weather-api
 """
@@ -57,7 +55,7 @@ def fetch_swell(
     params = (
         f"latitude={lat}"
         f"&longitude={lon}"
-        f"&hourly=wave_height,wave_period,swell_wave_direction"
+        f"&hourly=swell_wave_height,swell_wave_period,swell_wave_direction"
         f"&forecast_days={forecast_days}"
         f"&timezone=America/Fortaleza"
     )
@@ -77,9 +75,9 @@ def fetch_swell(
     # Open-Meteo returns parallel arrays: one for times, one per variable
     hourly = data.get("hourly", {})
     times = hourly.get("time", [])
-    heights = hourly.get("wave_height", [])
+    heights = hourly.get("swell_wave_height", [])
     directions = hourly.get("swell_wave_direction", [])
-    periods = hourly.get("wave_period", [])
+    periods = hourly.get("swell_wave_period", [])
 
     if not times:
         raise ValueError("Open-Meteo returned empty forecast data")

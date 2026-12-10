@@ -95,8 +95,8 @@ const ForecastIracema = () => {
         Surf Forecast — {SPOT_NAME}
       </h2>
       <p className="text-sm text-slate-500 mb-4">
-        7-day forecast based on Open-Meteo swell data + Mucuripe tide table.
-        Energy threshold: 400 J/m2. Tide window: 0.0m–1.5m.
+        7-day forecast based on Open-Meteo swell-only data + Mucuripe tide table.
+        Energy threshold: 200 J/m2. Tide window: 0.0m–1.5m.
       </p>
 
       {/* Summary banner */}
@@ -122,7 +122,7 @@ const ForecastIracema = () => {
             Flat week ahead — no surfable windows detected
           </p>
           <p className="text-sm text-slate-500 mt-1">
-            Energy stays below 400 J/m2 or tide/direction are unfavorable.
+            Swell energy stays below 200 J/m2 or tide/direction are unfavorable.
           </p>
         </div>
       )}

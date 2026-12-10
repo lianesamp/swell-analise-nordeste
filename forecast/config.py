@@ -22,42 +22,38 @@ OFFSHORE_LON = -38.5
 # ---------------------------------------------------------------------------
 # Surfability rules for Iracema
 #
-# Iracema is a shallow beach break close to the swell source.
-# Unlike open-ocean spots, it works with shorter-period trade-wind
-# swell — what matters most is ENERGY, not period alone.
+# Uses swell-only variables from Open-Meteo (swell_wave_height, not
+# total wave_height) to avoid false positives from trade-wind chop
+# (~1.4m ESE wind sea that doesn't reach north-facing Iracema).
 #
 # Primary metric: wave energy E = (1/16) × ρ × g × Hs²
-#
-# Energy thresholds are calibrated to SurfGuru's nearshore scale.
-# The wave_transform module handles the offshore → nearshore
-# conversion using shoaling + refraction physics along a GEBCO
-# bathymetry transect. This replaces the previous 2x empirical
-# correction factor.
+# Thresholds calibrated to swell-only heights: ~200 J/m² minimum
+# (≈0.56m swell).
 #
 # Direction: N through E — Iracema faces north but accepts ENE
-# trade-wind swell that wraps around the headland.
+# swell that wraps around the headland.
 #
 # Tide: high tide drowns the sandbars.  Best at mid-to-low.
 # ---------------------------------------------------------------------------
 SWELL_DIR_RANGES = [(330.0, 360.0), (0.0, 90.0)]   # FROM convention, N to E
-SWELL_HEIGHT_MIN = 0.6    # meters — below this, it's flat
+SWELL_HEIGHT_MIN = 0.5    # meters — below this, it's flat (swell-only)
 SWELL_PERIOD_MIN = 4.0    # seconds — very low bar; energy is what matters
 TIDE_MAX_HEIGHT = 1.5     # meters above chart datum — above this, too deep for waves to break
 TIDE_ROCKS_WARNING = 0.6  # below this, rocks are exposed — experienced surfers only
 
-# Wave energy threshold (J/m²) — calibrated to SurfGuru's nearshore scale
-# E = (1/16) × 1025 × 9.81 × Hs²  (seawater density × gravity × height²)
-ENERGY_SURFABLE = 400     # above this, waves break at Iracema
+# Wave energy threshold (J/m²) — calibrated to swell-only heights
+# 200 J/m² ≈ 0.56m swell height — minimum for waves to break at Iracema
+ENERGY_SURFABLE = 200
 
 # Physical constants for energy calculation
 RHO_SEAWATER = 1025       # kg/m³
 G = 9.81                  # m/s²
 
-# Rating thresholds — SurfGuru nearshore scale
+# Rating thresholds — swell-only energy
 RATING_THRESHOLDS = {
-    "great": {"energy_min": 800, "period_min": 8.0},
-    "good":  {"energy_min": 500, "period_min": 5.0},
-    "fair":  {"energy_min": 400, "period_min": 4.0},
+    "great": {"energy_min": 500, "period_min": 6.0},
+    "good":  {"energy_min": 300, "period_min": 4.5},
+    "fair":  {"energy_min": 200, "period_min": 4.0},
 }
 
 # Wave transformation — breaking index (McCowan, 1894)

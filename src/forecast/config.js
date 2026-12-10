@@ -1,12 +1,14 @@
 /**
  * Configuration for the Praia de Iracema surf forecast.
  *
- * Energy thresholds are calibrated to SurfGuru's scale (~400 J/m2 = surfable).
- * Open-Meteo gives offshore swell heights, and the wave transformation module
- * (waveTransform.js) converts them to nearshore values using shoaling +
- * refraction physics along a GEBCO bathymetry transect.
+ * Uses swell-only variables from Open-Meteo (swell_wave_height, not total
+ * wave_height) to avoid false positives from trade-wind chop (~1.4m ESE
+ * wind sea that doesn't reach north-facing Iracema).
  *
- * This replaces the previous 2x empirical correction with actual physics.
+ * Energy thresholds are calibrated to swell-only heights: ~200 J/m2 minimum
+ * (≈0.56m swell). The wave transformation module (waveTransform.js) converts
+ * offshore swell to nearshore values using shoaling + refraction physics
+ * along a GEBCO bathymetry transect.
  */
 
 // --- Spot definition ---
@@ -25,24 +27,24 @@ export const SWELL_DIR_RANGES = [
   [0.0, 90.0],
 ];
 
-export const SWELL_HEIGHT_MIN = 0.6;   // meters — below this, flat
+export const SWELL_HEIGHT_MIN = 0.5;   // meters — below this, flat (swell-only)
 export const SWELL_PERIOD_MIN = 4.0;   // seconds — low bar; energy is what matters
 export const TIDE_MAX_HEIGHT = 1.5;    // above this, too deep
 export const TIDE_ROCKS_WARNING = 0.6; // below this, rocks exposed
 
-// Wave energy threshold (J/m2) — calibrated to SurfGuru's nearshore scale
-// The wave transformation module handles offshore → nearshore conversion
-export const ENERGY_SURFABLE = 400;
+// Wave energy threshold (J/m2) — calibrated to swell-only heights
+// 200 J/m2 ≈ 0.56m swell height — minimum for waves to break at Iracema
+export const ENERGY_SURFABLE = 200;
 
 // Physical constants
 export const RHO_SEAWATER = 1025; // kg/m3
 export const G = 9.81;            // m/s2
 
-// Rating thresholds — energy (J/m2) + minimum period (SurfGuru scale)
+// Rating thresholds — swell-only energy (J/m2) + minimum period
 export const RATING_THRESHOLDS = {
-  great: { energyMin: 800, periodMin: 8.0 },
-  good:  { energyMin: 500, periodMin: 5.0 },
-  fair:  { energyMin: 400, periodMin: 4.0 },
+  great: { energyMin: 500, periodMin: 6.0 },
+  good:  { energyMin: 300, periodMin: 4.5 },
+  fair:  { energyMin: 200, periodMin: 4.0 },
 };
 
 // --- Wave transformation ---

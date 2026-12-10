@@ -113,7 +113,7 @@ const SwellTideChart = () => {
         Swell &amp; Tide — 7 Days
       </h2>
       <p className="text-sm text-slate-500 mb-4">
-        Gray dashed: offshore swell (Open-Meteo raw).
+        Gray dashed: offshore swell (Open-Meteo swell-only).
         Cyan: nearshore swell (after shoaling + refraction).
         Teal: tide.
         Orange dashed: {ENERGY_SURFABLE} J/m2 threshold (~{ENERGY_THRESHOLD_HEIGHT.toFixed(2)}m).

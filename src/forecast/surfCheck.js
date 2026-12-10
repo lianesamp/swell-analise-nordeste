@@ -29,16 +29,12 @@ import { interpolateTideHeight, getTidePhase } from "./tides.js";
  * it directly from the browser with fetch(). This replaces the
  * Python version that used urllib.
  *
- * We fetch TOTAL wave_height (swell + wind waves combined) because
- * that's what determines surf energy at Iracema — the trade winds
- * add significant chop that contributes to wave breaking on the
- * sandbars. SurfGuru's "Total Energy" chart (which we calibrate
- * against) also uses the combined total.
- *
- * However, we use SWELL direction for the direction filter, because
- * it's the swell from N/NE that reaches Iracema's north-facing
- * beach. Wind waves come from ESE (trade winds) and don't indicate
- * whether the spot is working.
+ * We fetch swell-only variables (swell_wave_height, swell_wave_period,
+ * swell_wave_direction) rather than total wave_height. Fortaleza has
+ * constant ~1.4m trade-wind chop from ESE that inflates total height
+ * but doesn't produce surfable waves at north-facing Iracema. Using
+ * swell-only isolates the N/NE swell signal that actually reaches
+ * the beach — matching what SurfGuru shows for this spot.
  *
  * The API returns parallel arrays (one for time, one per variable),
  * which we zip into objects — same pattern as the Python version.
@@ -49,7 +45,7 @@ export async function fetchSwell() {
   const params = new URLSearchParams({
     latitude: OFFSHORE_LAT,
     longitude: OFFSHORE_LON,
-    hourly: "wave_height,wave_period,swell_wave_direction",
+    hourly: "swell_wave_height,swell_wave_period,swell_wave_direction",
     forecast_days: FORECAST_DAYS,
     timezone: "America/Fortaleza",
   });
@@ -62,9 +58,9 @@ export async function fetchSwell() {
   const data = await response.json();
   const hourly = data.hourly || {};
   const times = hourly.time || [];
-  const heights = hourly.wave_height || [];
+  const heights = hourly.swell_wave_height || [];
   const directions = hourly.swell_wave_direction || [];
-  const periods = hourly.wave_period || [];
+  const periods = hourly.swell_wave_period || [];
 
   if (!times.length) {
     throw new Error("Open-Meteo returned empty forecast data");
