@@ -17,7 +17,8 @@ import {
   ENERGY_SURFABLE,
   RHO_SEAWATER,
   G,
-  RATING_THRESHOLDS,
+  POWER_THRESHOLDS,
+  WIND_PENALTY_PERIOD_THRESHOLD,
 } from "./config.js";
 
 /**
@@ -31,6 +32,25 @@ import {
  */
 export function waveEnergy(height) {
   return (1 / 16) * RHO_SEAWATER * G * height ** 2;
+}
+
+/**
+ * Calculate wave power in kW/m.
+ *
+ * Formula: P ≈ 0.49 × Hs² × T
+ *
+ * This is the deep-water wave power approximation. Unlike energy density
+ * (E = ρgH²/16), power includes the period — so it distinguishes between
+ * a 0.6m @ 4s choppy wave (P ≈ 0.7 kW/m) and a 0.6m @ 10s clean swell
+ * (P ≈ 1.8 kW/m). The 0.49 constant comes from (ρg²)/(64π) ≈ 0.49
+ * when using Hs in meters and T in seconds.
+ *
+ * @param {number} height - Significant wave height in meters
+ * @param {number} period - Wave period in seconds
+ * @returns {number} Power in kW/m
+ */
+export function wavePower(height, period) {
+  return 0.49 * height ** 2 * period;
 }
 
 /**
@@ -72,34 +92,53 @@ export function isSurfable(swell, tideHeight) {
 /**
  * Rate surf quality from "flat" to "great".
  *
- * Based on energy + period, with tide phase as a modifier:
+ * Uses wave power P ≈ 0.49 × H² × T (kW/m) as the primary metric,
+ * which naturally accounts for both height and period. This separates
+ * short-period chop from organized swell — something pure energy
+ * (E = ρgH²/16, height-only) cannot do.
+ *
+ * Modifiers:
  * - Draining tide boosts the rating one step (sandbars more exposed)
+ * - Short period (< 6s) + cross/onshore wind drops the rating one step
  *
  * @param {{ height: number, direction: number, period: number }} swell
  * @param {number} tideHeight
  * @param {string} tidePhase - "draining" | "low" | "filling" | "high" | "unknown"
+ * @param {{ type: "offshore"|"onshore"|"cross" }|null} [windClass] - Wind classification
  * @returns {"flat" | "poor" | "fair" | "good" | "great"}
  */
-export function rateConditions(swell, tideHeight, tidePhase) {
+export function rateConditions(swell, tideHeight, tidePhase, windClass = null) {
   if (!isSurfable(swell, tideHeight)) {
     return waveEnergy(swell.height) < ENERGY_SURFABLE ? "flat" : "poor";
   }
 
-  const energy = waveEnergy(swell.height);
+  const power = wavePower(swell.height, swell.period);
   const upgrade = { fair: "good", good: "great" };
+  const downgrade = { great: "good", good: "fair" };
 
-  for (const rating of ["great", "good", "fair"]) {
-    const { energyMin, periodMin } = RATING_THRESHOLDS[rating];
-    if (energy >= energyMin && swell.period >= periodMin) {
-      // Draining tide improves rating one step
-      if (tidePhase === "draining" && rating !== "great") {
-        return upgrade[rating] || rating;
-      }
-      return rating;
-    }
+  // Determine base rating from power thresholds
+  let rating = "fair"; // default: passed isSurfable but below GOOD
+  if (power >= POWER_THRESHOLDS.great) {
+    rating = "great";
+  } else if (power >= POWER_THRESHOLDS.good) {
+    rating = "good";
   }
 
-  return "fair"; // met isSurfable but below named thresholds
+  // Modifier: draining tide upgrades one step
+  if (tidePhase === "draining" && rating !== "great") {
+    rating = upgrade[rating] || rating;
+  }
+
+  // Modifier: short period + unfavorable wind downgrades one step
+  if (
+    windClass &&
+    swell.period < WIND_PENALTY_PERIOD_THRESHOLD &&
+    (windClass.type === "cross" || windClass.type === "onshore")
+  ) {
+    rating = downgrade[rating] || rating;
+  }
+
+  return rating;
 }
 
 /**

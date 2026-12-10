@@ -40,7 +40,37 @@ export const ENERGY_SURFABLE = 200;
 export const RHO_SEAWATER = 1025; // kg/m3
 export const G = 9.81;            // m/s2
 
-// Rating thresholds — swell-only energy (J/m2) + minimum period
+// --- Rating thresholds (power-based) ---
+// Wave power P ≈ 0.49 × H² × T (kW/m) accounts for both height AND period.
+// Unlike energy density E = ρgH²/16 (which ignores period), power naturally
+// separates organized long-period swell from choppy short-period waves.
+//
+// Examples at Iracema (nearshore):
+//   1.03m @ 10.7s → P ≈ 5.4 kW/m (GREAT: clean, long-period swell)
+//   0.68m @ 7.7s  → P ≈ 1.7 kW/m (GOOD: moderate swell)
+//   0.64m @ 4.6s  → P ≈ 0.9 kW/m (FAIR: short-period, choppy)
+//
+// The isSurfable() gate still uses energy (200 J/m² ≈ 0.56m) as a cheap
+// pre-filter. Power is for quality ratings only.
+export const POWER_THRESHOLDS = {
+  great: 3.5,  // kW/m — well-organized, powerful swell
+  good:  1.5,  // kW/m — solid conditions
+  // below good = FAIR (already past the energy gate)
+};
+
+// Wind/period penalty: if period < this AND wind is cross or onshore,
+// drop the rating by one level. Short-period waves break poorly in
+// unfavorable wind — a surfer feels the difference immediately.
+export const WIND_PENALTY_PERIOD_THRESHOLD = 6.0; // seconds
+
+// Minimum window duration (hours). Windows shorter than this are dropped
+// from the forecast — a 1-hour window at dawn with weak swell is noise.
+// Calibrated against Dec 15 (Tue): 05:00–06:00 at 0.6m @ 4.8s was flagged
+// as FAIR but is not a real surf session for this spot.
+export const MIN_WINDOW_HOURS = 2;
+
+// Legacy energy-based thresholds — kept for the old rateConditions path
+// and for reference. Will be removed once power is fully validated.
 export const RATING_THRESHOLDS = {
   great: { energyMin: 500, periodMin: 6.0 },
   good:  { energyMin: 300, periodMin: 4.5 },

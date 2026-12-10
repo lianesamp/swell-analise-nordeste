@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useForecastData } from "../hooks/useForecastData";
-import { directionLabel, classifyWind, windStrength } from "../forecast/surfCheck.js";
+import { directionLabel, classifyWind } from "../forecast/surfCheck.js";
 import { SPOT_NAME, FORECAST_DAYS } from "../forecast/config.js";
 
 /**
@@ -25,17 +25,6 @@ const WIND_STYLES = {
   cross:    "text-amber-600",
   onshore:  "text-red-600",
 };
-
-/**
- * Wind direction arrow — rotated Unicode arrow.
- * The arrow points in the direction the wind is GOING TO (opposite of FROM).
- * @param {number} fromDeg - Wind direction in FROM convention
- * @returns {string} CSS transform rotation
- */
-function windArrowRotation(fromDeg) {
-  // Arrow pointing down = wind FROM north (0°). Rotate by fromDeg.
-  return `rotate(${fromDeg}deg)`;
-}
 
 /**
  * Format a Date to a readable string like "Mon 24/11".
@@ -212,7 +201,6 @@ const ForecastIracema = () => {
               // Render each surf window for this day
               return windows.map((win, i) => {
                 const windClass = classifyWind(win.windDirAvg);
-                const strength = windStrength(win.windSpeedAvg);
 
                 return (
                   <tr
@@ -240,17 +228,10 @@ const ForecastIracema = () => {
                       {directionLabel(win.swellDirAvg)}
                     </td>
                     <td className={`py-2 pr-3 ${WIND_STYLES[windClass.type]}`}>
-                      <span
-                        className="inline-block mr-1"
-                        style={{ transform: windArrowRotation(win.windDirAvg) }}
-                        title={`From ${directionLabel(win.windDirAvg)}`}
-                      >
-                        ↓
-                      </span>
-                      {windClass.label} {win.windSpeedAvg}km/h
-                      {strength !== "light" && (
-                        <span className="text-xs ml-1">({strength})</span>
-                      )}
+                      {windClass.label}{" "}
+                      {win.windSpeedStart === win.windSpeedEnd
+                        ? `${win.windSpeedStart} km/h`
+                        : `${win.windSpeedStart}\u2192${win.windSpeedEnd} km/h`}
                     </td>
                     <td className="py-2 pr-3 text-slate-600">
                       {win.tideHeightAtPeak}m

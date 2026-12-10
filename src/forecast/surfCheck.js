@@ -25,8 +25,9 @@ import {
   WIND_SPEED_MODERATE,
   SPOT_LAT,
   SPOT_LON,
+  MIN_WINDOW_HOURS,
 } from "./config.js";
-import { isSurfable, rateConditions, waveEnergy, getWarnings } from "./rules.js";
+import { isSurfable, rateConditions, waveEnergy, wavePower, getWarnings } from "./rules.js";
 import { interpolateTideHeight, getTidePhase, findBracketingTides } from "./tides.js";
 
 /**
@@ -244,11 +245,14 @@ export function runSurfCheck(swellData, tideData, windData = []) {
     const tideH = interpolateTideHeight(swell.time, tideData);
     const tidePhase = getTidePhase(swell.time, tideData);
     const warnings = getWarnings(tideH, tidePhase);
-    const rating = rateConditions(swell, tideH, tidePhase);
 
     // Match wind data for this hour
     const hourKey = swell.time.toISOString().slice(0, 13);
     const wind = windByHour.get(hourKey) || null;
+
+    // Classify wind for the rating penalty (short period + bad wind)
+    const windClass = wind ? classifyWind(wind.direction) : null;
+    const rating = rateConditions(swell, tideH, tidePhase, windClass);
 
     if (rating === "fair" || rating === "good" || rating === "great") {
       surfableHours.push({
@@ -298,7 +302,13 @@ function groupIntoWindows(ratedHours, tideData) {
 
   // Don't forget the last group
   windows.push(groupToWindow(currentGroup, tideData));
-  return windows;
+
+  // Filter out windows shorter than the minimum duration.
+  // A 1-hour window at dawn with weak swell is noise, not a real session.
+  return windows.filter((win) => {
+    const durationH = (win.end - win.start) / 3600000;
+    return durationH >= MIN_WINDOW_HOURS;
+  });
 }
 
 /**
@@ -364,6 +374,7 @@ function groupToWindow(group, tideData) {
   const maxHeight = Math.max(...group.map((h) => h.swell.height));
   const avgPeriod = group.reduce((s, h) => s + h.swell.period, 0) / n;
   const avgEnergy = group.reduce((s, h) => s + waveEnergy(h.swell.height), 0) / n;
+  const avgPower = group.reduce((s, h) => s + wavePower(h.swell.height, h.swell.period), 0) / n;
 
   // Circular mean for swell direction
   const sinSum = group.reduce(
@@ -374,12 +385,16 @@ function groupToWindow(group, tideData) {
   );
   const avgDir = (((Math.atan2(sinSum / n, cosSum / n) * 180) / Math.PI) + 360) % 360;
 
-  // Wind: average speed + circular mean direction (only hours with wind data)
+  // Wind: circular mean direction + start/end speed for trend display
   const windHours = group.filter((h) => h.wind);
   let windSpeedAvg = 0;
   let windDirAvg = 0;
+  let windSpeedStart = 0;
+  let windSpeedEnd = 0;
   if (windHours.length > 0) {
     windSpeedAvg = windHours.reduce((s, h) => s + h.wind.speed, 0) / windHours.length;
+    windSpeedStart = windHours[0].wind.speed;
+    windSpeedEnd = windHours[windHours.length - 1].wind.speed;
     const wSin = windHours.reduce(
       (s, h) => s + Math.sin((h.wind.direction * Math.PI) / 180), 0
     );
@@ -428,9 +443,12 @@ function groupToWindow(group, tideData) {
     swellPeriodAvg: Math.round(avgPeriod * 10) / 10,
     swellDirAvg: Math.round(avgDir),
     energyAvg: Math.round(avgEnergy),
+    powerAvg: Math.round(avgPower * 10) / 10, // kW/m, 1 decimal
     tideHeightAtPeak: Math.round(best.tideHeight * 100) / 100,
     tideLabel,
     windSpeedAvg: Math.round(windSpeedAvg),
+    windSpeedStart: Math.round(windSpeedStart),
+    windSpeedEnd: Math.round(windSpeedEnd),
     windDirAvg: Math.round(windDirAvg),
     warnings: allWarnings,
   };

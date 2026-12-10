@@ -16,11 +16,13 @@ import { interpolateTideHeight } from "../forecast/tides.js";
 import { ENERGY_SURFABLE } from "../forecast/config.js";
 
 /**
- * The energy threshold (400 J/m2) corresponds to a minimum wave height.
- * Hs = sqrt(E * 16 / (rho * g))
- * At 400 J/m2 this is about 0.80m.
+ * Minimum surfable height — derived from the energy gate (200 J/m2).
+ * Hs = sqrt(E * 16 / (rho * g)) ≈ 0.56m.
+ * This line stays on the chart as a simple visual reference.
+ * The rating system uses wave power (not energy) but this height
+ * threshold remains valid as the isSurfable() pre-filter.
  */
-const ENERGY_THRESHOLD_HEIGHT = Math.sqrt(
+const MIN_SURFABLE_HEIGHT = Math.sqrt(
   (ENERGY_SURFABLE * 16) / (1025 * 9.81)
 );
 
@@ -45,19 +47,14 @@ const ChartTooltip = ({ active, payload }) => {
   return (
     <div className="bg-slate-900 border border-slate-700 rounded-xl shadow-lg p-3 text-sm text-white">
       <p className="font-medium">{fullDateTime(data.date)}</p>
-      <p className="text-slate-400">
-        Offshore: {data.offshoreHeight.toFixed(2)}m ({Math.round(data.offshoreEnergy)} J/m2)
-      </p>
       <p className="text-cyan-400">
-        Nearshore: {data.swellHeight.toFixed(2)}m ({Math.round(data.energy)} J/m2)
-      </p>
-      <p className="text-slate-500 text-xs">
-        Reduction: {data.offshoreHeight > 0
-          ? Math.round((1 - data.swellHeight / data.offshoreHeight) * 100)
-          : 0}%
+        Waves: {data.swellHeight.toFixed(2)}m @ {data.swellPeriod.toFixed(1)}s
       </p>
       <p className="text-teal-400">
         Tide: {data.tideHeight.toFixed(2)}m
+      </p>
+      <p className="text-slate-500 text-xs">
+        Offshore: {data.offshoreHeight.toFixed(2)}m
       </p>
     </div>
   );
@@ -113,10 +110,7 @@ const SwellTideChart = () => {
         Swell &amp; Tide — 7 Days
       </h2>
       <p className="text-sm text-slate-500 mb-4">
-        Gray dashed: offshore swell (Open-Meteo swell-only).
-        Cyan: nearshore swell (after shoaling + refraction).
-        Teal: tide.
-        Orange dashed: {ENERGY_SURFABLE} J/m2 threshold (~{ENERGY_THRESHOLD_HEIGHT.toFixed(2)}m).
+        Wave size at the beach, tide, and surfable minimum for the next 7 days.
       </p>
 
       <ResponsiveContainer width="100%" height={320}>
@@ -163,14 +157,14 @@ const SwellTideChart = () => {
           <Tooltip content={<ChartTooltip />} />
           <Legend />
 
-          {/* Energy threshold reference line */}
+          {/* Minimum surfable height reference line */}
           <ReferenceLine
             yAxisId="swell"
-            y={ENERGY_THRESHOLD_HEIGHT}
+            y={MIN_SURFABLE_HEIGHT}
             stroke="#f59e0b"
             strokeDasharray="6 4"
             label={{
-              value: `${ENERGY_SURFABLE} J/m2`,
+              value: "Min. surfable",
               position: "right",
               style: { fontSize: 10, fill: "#f59e0b" },
             }}
