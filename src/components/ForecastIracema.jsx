@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useForecastData } from "../hooks/useForecastData";
-import { directionLabel } from "../forecast/surfCheck.js";
-import { SPOT_NAME } from "../forecast/config.js";
+import { directionLabel, classifyWind, windStrength } from "../forecast/surfCheck.js";
+import { SPOT_NAME, FORECAST_DAYS } from "../forecast/config.js";
 
 /**
  * Rating badge colors — ocean theme palette.
@@ -16,6 +16,26 @@ const RATING_STYLES = {
   good:  "bg-cyan-100 text-cyan-800 border-cyan-300",
   fair:  "bg-amber-100 text-amber-800 border-amber-300",
 };
+
+/**
+ * Wind type colors: green = offshore (best), yellow = cross, red = onshore (worst).
+ */
+const WIND_STYLES = {
+  offshore: "text-emerald-700",
+  cross:    "text-amber-600",
+  onshore:  "text-red-600",
+};
+
+/**
+ * Wind direction arrow — rotated Unicode arrow.
+ * The arrow points in the direction the wind is GOING TO (opposite of FROM).
+ * @param {number} fromDeg - Wind direction in FROM convention
+ * @returns {string} CSS transform rotation
+ */
+function windArrowRotation(fromDeg) {
+  // Arrow pointing down = wind FROM north (0°). Rotate by fromDeg.
+  return `rotate(${fromDeg}deg)`;
+}
 
 /**
  * Format a Date to a readable string like "Mon 24/11".
@@ -41,10 +61,24 @@ function formatTime(date) {
   return `${hh}:${mm}`;
 }
 
+/**
+ * Build the list of all 7 forecast days starting from today.
+ * @returns {Array<{ dateKey: string, date: Date }>}
+ */
+function buildForecastDays() {
+  const days = [];
+  const now = new Date();
+  for (let i = 0; i < FORECAST_DAYS; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    days.push({ dateKey: formatDate(d), date: d });
+  }
+  return days;
+}
+
 const ForecastIracema = () => {
   const { surfWindows, loading, error } = useForecastData();
 
-  // Group windows by date for display
+  // Group windows by date key
   const windowsByDate = useMemo(() => {
     const grouped = {};
     for (const win of surfWindows) {
@@ -54,6 +88,15 @@ const ForecastIracema = () => {
     }
     return grouped;
   }, [surfWindows]);
+
+  // All 7 forecast days (including flat ones)
+  const forecastDays = useMemo(() => buildForecastDays(), []);
+
+  // Check if any window has warnings (to conditionally show column)
+  const anyWarnings = useMemo(
+    () => surfWindows.some((w) => w.warnings.length > 0),
+    [surfWindows]
+  );
 
   if (loading) {
     return (
@@ -95,8 +138,8 @@ const ForecastIracema = () => {
         Surf Forecast — {SPOT_NAME}
       </h2>
       <p className="text-sm text-slate-500 mb-4">
-        7-day forecast based on Open-Meteo swell-only data + Mucuripe tide table.
-        Energy threshold: 200 J/m2. Tide window: 0.0m–1.5m.
+        7-day forecast based on Open-Meteo swell + wind data, wave transformation
+        physics, and the Mucuripe tide table.
       </p>
 
       {/* Summary banner */}
@@ -112,7 +155,7 @@ const ForecastIracema = () => {
               <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${RATING_STYLES[bestWindow.rating]}`}>
                 {bestWindow.rating.toUpperCase()}
               </span>
-              {" "}({bestWindow.energyAvg} J/m2)
+              {" "}(up to {bestWindow.swellHeightMax}m)
             </p>
           )}
         </div>
@@ -122,67 +165,113 @@ const ForecastIracema = () => {
             Flat week ahead — no surfable windows detected
           </p>
           <p className="text-sm text-slate-500 mt-1">
-            Swell energy stays below 200 J/m2 or tide/direction are unfavorable.
+            Swell energy stays below the minimum or tide/direction are unfavorable.
           </p>
         </div>
       )}
 
-      {/* Windows table */}
-      {hasWindows && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-slate-500 uppercase text-xs tracking-wider">
-                <th className="py-2 pr-3">Date</th>
-                <th className="py-2 pr-3">Time</th>
-                <th className="py-2 pr-3">Rating</th>
-                <th className="py-2 pr-3">Energy</th>
-                <th className="py-2 pr-3">Swell</th>
-                <th className="py-2 pr-3">Direction</th>
-                <th className="py-2 pr-3">Tide</th>
-                <th className="py-2 pr-3">Phase</th>
-                <th className="py-2">Warnings</th>
-              </tr>
-            </thead>
-            <tbody>
-              {surfWindows.map((win, i) => (
-                <tr
-                  key={i}
-                  className="border-b border-slate-100 hover:bg-cyan-50/40 transition-colors duration-150"
-                >
-                  <td className="py-2 pr-3 font-medium text-slate-800">
-                    {formatDate(win.start)}
-                  </td>
-                  <td className="py-2 pr-3 text-slate-600">
-                    {formatTime(win.start)}–{formatTime(win.end)}
-                  </td>
-                  <td className="py-2 pr-3">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${RATING_STYLES[win.rating] || ""}`}
+      {/* Forecast table — shows all 7 days, including flat ones */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-slate-500 uppercase text-xs tracking-wider">
+              <th className="py-2 pr-3">Day</th>
+              <th className="py-2 pr-3">Time</th>
+              <th className="py-2 pr-3">Rating</th>
+              <th className="py-2 pr-3">Waves</th>
+              <th className="py-2 pr-3">From</th>
+              <th className="py-2 pr-3">Wind</th>
+              <th className="py-2 pr-3">Tide</th>
+              {anyWarnings && <th className="py-2">Alerts</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {forecastDays.map((day) => {
+              const windows = windowsByDate[day.dateKey];
+
+              // No surf windows for this day — show flat row
+              if (!windows || windows.length === 0) {
+                return (
+                  <tr
+                    key={day.dateKey}
+                    className="border-b border-slate-100"
+                  >
+                    <td className="py-2 pr-3 font-medium text-slate-400">
+                      {day.dateKey}
+                    </td>
+                    <td
+                      colSpan={anyWarnings ? 6 : 5}
+                      className="py-2 text-slate-400 italic"
                     >
-                      {win.rating.toUpperCase()}
-                    </span>
-                  </td>
-                  <td className="py-2 pr-3 text-slate-600">{win.energyAvg} J/m2</td>
-                  <td className="py-2 pr-3 text-slate-600">
-                    {win.swellHeightAvg}m @ {win.swellPeriodAvg}s
-                  </td>
-                  <td className="py-2 pr-3 text-slate-600">
-                    {directionLabel(win.swellDirAvg)} ({win.swellDirAvg}°)
-                  </td>
-                  <td className="py-2 pr-3 text-slate-600">{win.tideHeightAtPeak}m</td>
-                  <td className="py-2 pr-3 text-xs text-slate-500">
-                    {win.tidePhaseSummary}
-                  </td>
-                  <td className="py-2 text-xs text-amber-600">
-                    {win.warnings.join("; ")}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                      Flat — no surfable conditions
+                    </td>
+                  </tr>
+                );
+              }
+
+              // Render each surf window for this day
+              return windows.map((win, i) => {
+                const windClass = classifyWind(win.windDirAvg);
+                const strength = windStrength(win.windSpeedAvg);
+
+                return (
+                  <tr
+                    key={`${day.dateKey}-${i}`}
+                    className="border-b border-slate-100 hover:bg-cyan-50/40 transition-colors duration-150"
+                  >
+                    {/* Only show date on first window of the day */}
+                    <td className="py-2 pr-3 font-medium text-slate-800">
+                      {i === 0 ? day.dateKey : ""}
+                    </td>
+                    <td className="py-2 pr-3 text-slate-600">
+                      {formatTime(win.start)}–{formatTime(win.end)}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${RATING_STYLES[win.rating] || ""}`}
+                      >
+                        {win.rating.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 text-slate-600">
+                      up to {win.swellHeightMax}m @ {win.swellPeriodAvg}s
+                    </td>
+                    <td className="py-2 pr-3 text-slate-600">
+                      {directionLabel(win.swellDirAvg)}
+                    </td>
+                    <td className={`py-2 pr-3 ${WIND_STYLES[windClass.type]}`}>
+                      <span
+                        className="inline-block mr-1"
+                        style={{ transform: windArrowRotation(win.windDirAvg) }}
+                        title={`From ${directionLabel(win.windDirAvg)}`}
+                      >
+                        ↓
+                      </span>
+                      {windClass.label} {win.windSpeedAvg}km/h
+                      {strength !== "light" && (
+                        <span className="text-xs ml-1">({strength})</span>
+                      )}
+                    </td>
+                    <td className="py-2 pr-3 text-slate-600">
+                      {win.tideHeightAtPeak}m
+                      {win.tideLabel && (
+                        <span className="text-xs text-slate-400 ml-1">
+                          · {win.tideLabel}
+                        </span>
+                      )}
+                    </td>
+                    {anyWarnings && (
+                      <td className="py-2 text-xs text-amber-600">
+                        {win.warnings.join("; ")}
+                      </td>
+                    )}
+                  </tr>
+                );
+              });
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 };

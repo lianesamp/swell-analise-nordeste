@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { fetchSwell, runSurfCheck } from "../forecast/surfCheck.js";
+import { fetchSwell, fetchWind, runSurfCheck } from "../forecast/surfCheck.js";
 import { loadTides } from "../forecast/tides.js";
 import { loadBathymetry, transformWaves } from "../forecast/waveTransform.js";
 
@@ -30,32 +30,35 @@ const cache = {
   offshoreData: null,
   swellData: null,
   tideData: null,
+  windData: null,
   surfWindows: null,
   loaded: false,
   promise: null,
 };
 
 async function loadAll() {
-  // Fetch swell, tides, and bathymetry in parallel (3 independent requests)
-  const [offshoreData, tideData, bathymetry] = await Promise.all([
+  // Fetch swell, tides, bathymetry, and wind in parallel (4 independent requests)
+  const [offshoreData, tideData, bathymetry, windData] = await Promise.all([
     fetchSwell(),
     loadTides(),
     loadBathymetry(),
+    fetchWind(),
   ]);
 
   // Transform offshore → nearshore using wave physics (pure computation)
   const swellData = transformWaves(offshoreData, bathymetry);
 
-  // Run the surf check rules on the nearshore data
-  const surfWindows = runSurfCheck(swellData, tideData);
+  // Run the surf check rules on the nearshore data (now with wind)
+  const surfWindows = runSurfCheck(swellData, tideData, windData);
 
   cache.offshoreData = offshoreData;
   cache.swellData = swellData;
   cache.tideData = tideData;
+  cache.windData = windData;
   cache.surfWindows = surfWindows;
   cache.loaded = true;
 
-  return { offshoreData, swellData, tideData, surfWindows };
+  return { offshoreData, swellData, tideData, windData, surfWindows };
 }
 
 export function useForecastData() {
@@ -63,6 +66,7 @@ export function useForecastData() {
     offshoreData: cache.offshoreData ?? [],
     swellData: cache.swellData ?? [],
     tideData: cache.tideData ?? [],
+    windData: cache.windData ?? [],
     surfWindows: cache.surfWindows ?? [],
   });
   const [loading, setLoading] = useState(!cache.loaded);
@@ -77,6 +81,7 @@ export function useForecastData() {
         offshoreData: cache.offshoreData,
         swellData: cache.swellData,
         tideData: cache.tideData,
+        windData: cache.windData,
         surfWindows: cache.surfWindows,
       });
       setLoading(false);

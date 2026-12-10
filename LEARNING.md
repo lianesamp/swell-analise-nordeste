@@ -176,3 +176,15 @@ Decisions made while tuning the live forecast, with reasoning preserved for futu
 **Cause**: At 12:00–13:00, swell direction is ~41–50° (ENE). The wave transformation model applies Snell's law refraction, which significantly reduces height at oblique angles to Iracema's north-facing shore (shore-normal = 0°). The nearshore energy dips just below the 200 J/m² threshold for those 2 hours.
 **Why not fix it now**: The refraction physics is correct — ENE swell IS reduced at this beach. The model may be slightly over-aggressive because: (a) the GEBCO transect has 500m resolution, missing local bathymetry features that could focus energy, and (b) real wave breaking is more complex than the linear 1D model. Lowering the threshold or increasing gap tolerance would fix this case but could add false positives on flat days. Better to accumulate more comparison data before adjusting.
 **Future options**: (1) Increase gap tolerance from 1h to 2h, (2) lower threshold to ~180 J/m², or (3) add a higher-resolution bathymetry transect.
+
+---
+
+## Surf / Wind Terminology
+
+| Term | Explanation |
+|------|-------------|
+| **Offshore wind (terral)** | Wind blowing from land toward the sea. For a north-facing beach like Iracema, this is wind from the south. Best conditions for surfing — it holds the wave face up, making it cleaner and more "glassy." |
+| **Onshore wind (maral)** | Wind blowing from the sea toward land. For Iracema, wind from the north. Worst for surfing — it pushes the wave crest forward, making the surface "choppy" or "bumpy" and harder to ride. |
+| **Cross-shore wind** | Wind blowing parallel to the beach (not directly offshore or onshore). Effect on waves is moderate — not as bad as onshore, not as good as offshore. |
+| **Beach normal** | An imaginary line perpendicular to the shoreline, pointing out to sea. For Iracema it's roughly 0° (north). Used to classify wind as offshore/onshore/cross by measuring the angle between wind direction and this line. |
+| **Circular mean** | A way to average angles that handles the wrap-around at 0°/360°. You convert each angle to sin/cos components, average those, then convert back. Without this, averaging 350° and 10° would give 180° instead of the correct 0°. Used for both swell and wind directions. |

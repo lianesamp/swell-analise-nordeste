@@ -16,11 +16,18 @@ import {
   OFFSHORE_LON,
   FORECAST_DAYS,
   OPEN_METEO_MARINE_URL,
+  OPEN_METEO_WEATHER_URL,
   DAYLIGHT_START_HOUR,
   DAYLIGHT_END_HOUR,
+  BEACH_NORMAL_DEG,
+  WIND_ANGLE_TOLERANCE,
+  WIND_SPEED_LIGHT,
+  WIND_SPEED_MODERATE,
+  SPOT_LAT,
+  SPOT_LON,
 } from "./config.js";
 import { isSurfable, rateConditions, waveEnergy, getWarnings } from "./rules.js";
-import { interpolateTideHeight, getTidePhase } from "./tides.js";
+import { interpolateTideHeight, getTidePhase, findBracketingTides } from "./tides.js";
 
 /**
  * Fetch swell forecast from the Open-Meteo Marine API.
@@ -84,6 +91,97 @@ export async function fetchSwell() {
 }
 
 /**
+ * Fetch wind forecast from the Open-Meteo Weather API.
+ *
+ * The Marine API only has wave data — wind_speed_10m and wind_direction_10m
+ * come from the standard Weather API. We query the spot coordinates (not the
+ * offshore point) because wind at the beach is what matters for surf quality.
+ *
+ * Wind direction uses "FROM" convention (same as swell): 0 = from North.
+ *
+ * @returns {Promise<Array<{ time: Date, speed: number, direction: number }>>}
+ */
+export async function fetchWind() {
+  const params = new URLSearchParams({
+    latitude: SPOT_LAT,
+    longitude: SPOT_LON,
+    hourly: "wind_speed_10m,wind_direction_10m",
+    forecast_days: FORECAST_DAYS,
+    timezone: "America/Fortaleza",
+  });
+
+  const response = await fetch(`${OPEN_METEO_WEATHER_URL}?${params}`);
+  if (!response.ok) {
+    throw new Error(`Open-Meteo Weather API error: ${response.status}`);
+  }
+
+  const data = await response.json();
+  const hourly = data.hourly || {};
+  const times = hourly.time || [];
+  const speeds = hourly.wind_speed_10m || [];
+  const directions = hourly.wind_direction_10m || [];
+
+  const result = [];
+  for (let i = 0; i < times.length; i++) {
+    if (speeds[i] == null || directions[i] == null) continue;
+    result.push({
+      time: new Date(times[i]),
+      speed: speeds[i],       // km/h
+      direction: directions[i], // degrees, FROM convention
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Classify wind relative to the beach.
+ *
+ * "Offshore" (terral) = wind blows FROM land toward the sea. For a north-facing
+ * beach, that means wind FROM the south (180°). This is the best for surfing
+ * because it holds the wave face up and makes it cleaner.
+ *
+ * "Onshore" (maral) = wind blows FROM the sea toward land. For Iracema, that's
+ * wind FROM the north (0°/360°). This chops up the wave surface.
+ *
+ * "Cross-shore" = anything in between.
+ *
+ * @param {number} windDir - Wind direction in degrees (FROM convention)
+ * @returns {{ type: "offshore"|"onshore"|"cross", label: string }}
+ */
+export function classifyWind(windDir) {
+  // Offshore wind comes FROM the opposite direction of the beach normal.
+  // Beach normal = 0° (north), so offshore = FROM 180° (south).
+  const offshoreDir = (BEACH_NORMAL_DEG + 180) % 360;
+
+  // Angular difference (smallest arc)
+  let diff = Math.abs(windDir - offshoreDir);
+  if (diff > 180) diff = 360 - diff;
+
+  if (diff <= WIND_ANGLE_TOLERANCE) return { type: "offshore", label: "offshore" };
+
+  // Check onshore (FROM the beach normal direction)
+  let diffOnshore = Math.abs(windDir - BEACH_NORMAL_DEG);
+  if (diffOnshore > 180) diffOnshore = 360 - diffOnshore;
+
+  if (diffOnshore <= WIND_ANGLE_TOLERANCE) return { type: "onshore", label: "onshore" };
+
+  return { type: "cross", label: "cross" };
+}
+
+/**
+ * Get a human-readable wind strength label.
+ *
+ * @param {number} speed - Wind speed in km/h
+ * @returns {"light"|"moderate"|"strong"}
+ */
+export function windStrength(speed) {
+  if (speed < WIND_SPEED_LIGHT) return "light";
+  if (speed < WIND_SPEED_MODERATE) return "moderate";
+  return "strong";
+}
+
+/**
  * Convert degrees to a compass label (N, NE, E, etc.).
  *
  * @param {number} degrees
@@ -125,9 +223,17 @@ function isDaylight(date) {
  *
  * @param {Array<{ time: Date, height: number, direction: number, period: number }>} swellData
  * @param {Array<{ time: Date, height: number, type: string }>} tideData
+ * @param {Array<{ time: Date, speed: number, direction: number }>} [windData]
  * @returns {Array<object>} Surf windows
  */
-export function runSurfCheck(swellData, tideData) {
+export function runSurfCheck(swellData, tideData, windData = []) {
+  // Build a lookup map for wind data by hour (key = ISO hour string)
+  const windByHour = new Map();
+  for (const w of windData) {
+    const key = w.time.toISOString().slice(0, 13); // "2026-12-10T14"
+    windByHour.set(key, w);
+  }
+
   // Rate each hour
   const surfableHours = [];
 
@@ -140,6 +246,10 @@ export function runSurfCheck(swellData, tideData) {
     const warnings = getWarnings(tideH, tidePhase);
     const rating = rateConditions(swell, tideH, tidePhase);
 
+    // Match wind data for this hour
+    const hourKey = swell.time.toISOString().slice(0, 13);
+    const wind = windByHour.get(hourKey) || null;
+
     if (rating === "fair" || rating === "good" || rating === "great") {
       surfableHours.push({
         time: swell.time,
@@ -148,12 +258,13 @@ export function runSurfCheck(swellData, tideData) {
         tidePhase,
         warnings,
         rating,
+        wind,
       });
     }
   }
 
   // Group consecutive surfable hours into windows
-  return groupIntoWindows(surfableHours);
+  return groupIntoWindows(surfableHours, tideData);
 }
 
 /**
@@ -164,9 +275,10 @@ export function runSurfCheck(swellData, tideData) {
  * Same logic as the Python version and the historical event detection.
  *
  * @param {Array<object>} ratedHours
+ * @param {Array<object>} tideData - Tide events for finding nearest high/low
  * @returns {Array<object>} Surf windows
  */
-function groupIntoWindows(ratedHours) {
+function groupIntoWindows(ratedHours, tideData) {
   if (!ratedHours.length) return [];
 
   const windows = [];
@@ -179,14 +291,61 @@ function groupIntoWindows(ratedHours) {
     if (gapHours <= 2) {
       currentGroup.push(ratedHours[i]);
     } else {
-      windows.push(groupToWindow(currentGroup));
+      windows.push(groupToWindow(currentGroup, tideData));
       currentGroup = [ratedHours[i]];
     }
   }
 
   // Don't forget the last group
-  windows.push(groupToWindow(currentGroup));
+  windows.push(groupToWindow(currentGroup, tideData));
   return windows;
+}
+
+/**
+ * Format time as "HH:MM".
+ * @param {Date} date
+ * @returns {string}
+ */
+function fmtTime(date) {
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Find the nearest tide event (high or low) to a time window.
+ *
+ * Returns a human-readable string like "low at 12:40" so the surfer
+ * knows when the tide turns without reading raw numbers.
+ *
+ * @param {Date} windowStart
+ * @param {Date} windowEnd
+ * @param {Array<object>} tideData
+ * @returns {string}
+ */
+function nearestTideLabel(windowStart, windowEnd, tideData) {
+  if (!tideData.length) return "";
+
+  // Find the tide event closest to the window midpoint
+  const midTime = new Date((windowStart.getTime() + windowEnd.getTime()) / 2);
+  let closest = null;
+  let minDist = Infinity;
+
+  for (const tide of tideData) {
+    const dist = Math.abs(tide.time - midTime);
+    // Only consider events within 3 hours of the window edges
+    const withinRange =
+      tide.time >= new Date(windowStart.getTime() - 3 * 3600000) &&
+      tide.time <= new Date(windowEnd.getTime() + 3 * 3600000);
+    if (withinRange && dist < minDist) {
+      minDist = dist;
+      closest = tide;
+    }
+  }
+
+  if (!closest) return "";
+  const typeLabel = closest.type === "high" ? "high" : "low";
+  return `${typeLabel} at ${fmtTime(closest.time)}`;
 }
 
 /**
@@ -196,15 +355,17 @@ function groupIntoWindows(ratedHours) {
  * 350 and 10 degrees — that gives 180, which is wrong).
  *
  * @param {Array<object>} group
+ * @param {Array<object>} tideData - Tide events for finding nearest high/low
  * @returns {object} Surf window
  */
-function groupToWindow(group) {
+function groupToWindow(group, tideData) {
   const n = group.length;
   const avgHeight = group.reduce((s, h) => s + h.swell.height, 0) / n;
+  const maxHeight = Math.max(...group.map((h) => h.swell.height));
   const avgPeriod = group.reduce((s, h) => s + h.swell.period, 0) / n;
   const avgEnergy = group.reduce((s, h) => s + waveEnergy(h.swell.height), 0) / n;
 
-  // Circular mean for direction
+  // Circular mean for swell direction
   const sinSum = group.reduce(
     (s, h) => s + Math.sin((h.swell.direction * Math.PI) / 180), 0
   );
@@ -213,28 +374,32 @@ function groupToWindow(group) {
   );
   const avgDir = (((Math.atan2(sinSum / n, cosSum / n) * 180) / Math.PI) + 360) % 360;
 
+  // Wind: average speed + circular mean direction (only hours with wind data)
+  const windHours = group.filter((h) => h.wind);
+  let windSpeedAvg = 0;
+  let windDirAvg = 0;
+  if (windHours.length > 0) {
+    windSpeedAvg = windHours.reduce((s, h) => s + h.wind.speed, 0) / windHours.length;
+    const wSin = windHours.reduce(
+      (s, h) => s + Math.sin((h.wind.direction * Math.PI) / 180), 0
+    );
+    const wCos = windHours.reduce(
+      (s, h) => s + Math.cos((h.wind.direction * Math.PI) / 180), 0
+    );
+    windDirAvg = (((Math.atan2(wSin / windHours.length, wCos / windHours.length) * 180) / Math.PI) + 360) % 360;
+  }
+
   // Best rating determines the window rating
   const ratingOrder = { great: 3, good: 2, fair: 1 };
   const best = group.reduce((a, b) =>
     (ratingOrder[b.rating] || 0) > (ratingOrder[a.rating] || 0) ? b : a
   );
 
-  // Tide phases summary: "draining > LOW > filling"
-  const phasesSeen = [];
-  for (const h of group) {
-    const phase = h.tidePhase || "unknown";
-    if (!phasesSeen.length || phasesSeen[phasesSeen.length - 1] !== phase) {
-      phasesSeen.push(phase);
-    }
-  }
-  const phaseLabels = {
-    draining: "draining",
-    filling: "filling",
-    low: "LOW",
-    high: "HIGH",
-    unknown: "?",
-  };
-  const phaseSummary = phasesSeen.map((p) => phaseLabels[p] || p).join(" > ");
+  // End time is 1 hour after the last hour in the group
+  const endTime = new Date(group[group.length - 1].time.getTime() + 3600000);
+
+  // Human-readable tide info: "0.9m · low at 12:40"
+  const tideLabel = nearestTideLabel(group[0].time, endTime, tideData);
 
   // Collect unique warnings
   const allWarnings = [];
@@ -246,19 +411,27 @@ function groupToWindow(group) {
     }
   }
 
-  // End time is 1 hour after the last hour in the group
-  const endTime = new Date(group[group.length - 1].time.getTime() + 3600000);
+  // Duration-based warnings
+  const durationHours = (endTime - group[0].time) / 3600000;
+  if (durationHours <= 1) {
+    allWarnings.push("Very short window");
+  }
+  if (group[0].time.getHours() < 6) {
+    allWarnings.push("Starts at dawn");
+  }
 
   return {
     start: group[0].time,
     end: endTime,
     rating: best.rating,
-    swellHeightAvg: Math.round(avgHeight * 100) / 100,
+    swellHeightMax: Math.round(maxHeight * 100) / 100,
     swellPeriodAvg: Math.round(avgPeriod * 10) / 10,
     swellDirAvg: Math.round(avgDir),
     energyAvg: Math.round(avgEnergy),
     tideHeightAtPeak: Math.round(best.tideHeight * 100) / 100,
-    tidePhaseSummary: phaseSummary,
+    tideLabel,
+    windSpeedAvg: Math.round(windSpeedAvg),
+    windDirAvg: Math.round(windDirAvg),
     warnings: allWarnings,
   };
 }

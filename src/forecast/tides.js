@@ -45,7 +45,7 @@ export async function loadTides() {
  * @param {Array<{ time: Date, height: number, type: string }>} tides
  * @returns {{ before: object|null, after: object|null }}
  */
-function findBracketingTides(time, tides) {
+export function findBracketingTides(time, tides) {
   let before = null;
   let after = null;
 

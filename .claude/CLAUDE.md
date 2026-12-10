@@ -21,5 +21,6 @@
 
 # Git and GitHub
 - Small commits with Conventional Commits (feat:, fix:, test:, docs:, chore:).
-- Suggest a commit at the end of each step; don't push unless I ask.
+- NEVER run `git commit` directly. After changes, suggest the commit message and let me do it.
+- Don't push unless I ask.
 - README in English with: description, screenshot, deploy link, stack, how to run, tests and "What I learned".

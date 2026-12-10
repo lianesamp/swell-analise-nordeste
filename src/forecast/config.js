@@ -52,9 +52,22 @@ export const RATING_THRESHOLDS = {
 // 0.78 is the standard value from linear wave theory (McCowan, 1894)
 export const BREAKING_INDEX = 0.78;
 
-// --- Open-Meteo Marine API ---
+// --- Open-Meteo APIs ---
 export const OPEN_METEO_MARINE_URL = "https://marine-api.open-meteo.com/v1/marine";
+export const OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast";
 export const FORECAST_DAYS = 7;
+
+// --- Wind classification ---
+// Iracema faces roughly north (beach normal ≈ 0°).
+// Wind blowing FROM the same direction as the beach normal = offshore (terral).
+// Wind blowing FROM the opposite direction = onshore (maral).
+export const BEACH_NORMAL_DEG = 0;
+// Angle tolerance: ±60° from offshore = still "offshore", ±60° from onshore = "onshore",
+// everything else = "cross-shore"
+export const WIND_ANGLE_TOLERANCE = 60;
+// Speed thresholds in km/h
+export const WIND_SPEED_LIGHT = 12;   // below = "light"
+export const WIND_SPEED_MODERATE = 25; // below = "moderate", above = "strong"
 
 // --- Daylight hours (Fortaleza, near the equator — sunrise/sunset barely changes) ---
 export const DAYLIGHT_START_HOUR = 5;    // 05:00 — first light
