@@ -23,7 +23,8 @@ Real-time surf forecast and 47-year climate analysis for Northeast Brazil's coas
 - **47-year climate analysis** — processes ERA5 reanalysis data (1979–2025) to calculate swell event probabilities per week, with Wilson Score 95% confidence intervals
 - **6-year season analysis** — full Oct–May season pipeline (2021–2026) with monthly climatology, year×month heatmap, direction seasonality (NE→N transition), and event anatomy (build-up vs decay phases)
 - **ERA5 × WW3 cross-validation** — compares ERA5 reanalysis against NOAA WaveWatch III hindcast (2018–2025) using Spearman correlation and bias metrics
-- **Interactive charts** — probability distributions, annual timelines, swell direction breakdowns, surfable window analysis, monthly heatmaps, seasonality bars with confidence intervals, and sortable event history
+- **Interactive charts** — 3-panel stacked chart (swell, tide, wind) with hover-linked forecast table, technical details toggle (offshore height, energy, power), and cosine-interpolated tide curve
+- **Observation log & calibration** — log real surf sessions in `observations.json`, snapshot model predictions with `npm run snapshot`, and compare predicted vs observed with `npm run calibrate` (weighted confusion matrix)
 - **Dual implementation** — the same forecast pipeline runs in both JavaScript (browser) and Python (CLI), sharing identical physics and rules
 - **Python CLI** — terminal-based forecast with Rich-formatted tables (`python cli.py check`)
 
@@ -103,6 +104,16 @@ npm run dev
 npm run build
 ```
 
+### Observation log & calibration
+
+```bash
+# Capture what the model predicted for a past session (up to ~7 days)
+npm run snapshot -- 2026-12-11 10:00 12:00
+
+# Compare model predictions with real observations
+npm run calibrate
+```
+
 ### Python CLI (forecast in the terminal)
 
 ```bash
@@ -162,9 +173,14 @@ forecast/           # Python forecast engine (mirrors the JS version)
 doc_swell/scripts/          # March pipeline (Front 2): ERA5 consolidation, event detection, WW3 cross-validation
 doc_swell/scripts/season/   # Season pipeline (Front 3): 6-step ETL (consolidate → detect → climatology → compare → direction → anatomy)
 
+scripts/
+  snapshot.mjs        # CLI: capture model predictions for a past session
+  calibrate.mjs       # CLI: compare predictions vs observations
+
 public/data/
-  ceara/            # March analysis CSVs (climatologia, eventos, resumo_anual)
-  historical/       # Season analysis CSVs (monthly_climatology, monthly_summary, eventos_season, etc.)
+  observations.json   # Session observation log (hand-edited, used by calibrate)
+  ceara/              # March analysis CSVs (climatologia, eventos, resumo_anual)
+  historical/         # Season analysis CSVs (monthly_climatology, monthly_summary, eventos_season, etc.)
   bathymetry_iracema.json
 ```
 
@@ -172,10 +188,16 @@ public/data/
 
 ## Tests
 
-No automated tests yet. Data quality is validated by:
-- **Pydantic models** — runtime type checking on all pipeline inputs/outputs
+```bash
+# Run all tests (Vitest)
+npm test
+```
+
+- **20 unit tests** — covering wave energy, wave power, surfability gate, rating logic, and local size labels (`src/forecast/rules.test.js`)
+- **Pydantic models** — runtime type checking on all Python pipeline inputs/outputs
 - **ERA5 × WW3 cross-validation** — independent dataset comparison (Spearman correlation, bias, RMSE)
 - **Wilson Score confidence intervals** — statistical uncertainty bounds on all probability estimates
+- **Observation log + calibration** — `npm run calibrate` compares model predictions with real session observations
 
 ---
 
@@ -184,13 +206,14 @@ No automated tests yet. Data quality is validated by:
 - **Physical oceanography** — dispersion relation, shoaling/refraction coefficients, wave energy flux conservation, McCowan's breaking criterion
 - **Climate data engineering** — working with ERA5 reanalysis via CDS API, NetCDF format, Xarray for multidimensional arrays
 - **Statistical methods** — Wilson Score confidence intervals, circular statistics for directional data, Spearman correlation for trend analysis, pseudo-replication awareness
-- **React patterns** — custom hooks with module-level caching, hook composition, controlled components, responsive chart configuration
+- **React patterns** — custom hooks with module-level caching, hook composition, controlled components, lifting state for cross-component interaction, stacked chart panels with Recharts
 - **Data validation** — Pydantic models with field/model validators (Python equivalent of Zod)
 - **Dual-language architecture** — maintaining the same physics engine in both JavaScript and Python, understanding the tradeoffs
 - **API integration** — working with Open-Meteo (free, CORS-enabled), understanding rate limits, caching strategies
 - **Multi-step ETL pipelines** — designing a 6-step season pipeline with CLI orchestration, idempotent steps, and incremental downloads
 - **Cross-validation methodology** — comparing two independent datasets (ERA5 vs WW3) to quantify reanalysis reliability
 - **Direction transition analysis** — tracking NE→N swell shift across the season using circular statistics on hourly data
+- **Model calibration** — observation logging, weighted confusion matrices, and iterative threshold tuning with real session data
 
 ---
 
