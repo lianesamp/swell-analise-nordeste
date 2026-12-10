@@ -2,23 +2,30 @@ import { useMemo } from "react";
 import {
   ResponsiveContainer,
   LineChart,
+  BarChart,
+  Bar,
+  Cell,
   Line,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
   ReferenceLine,
-  Legend,
+  ReferenceArea,
 } from "recharts";
 import { useForecastData } from "../hooks/useForecastData";
-import { waveEnergy } from "../forecast/rules.js";
+import { waveEnergy, localSizeLabel } from "../forecast/rules.js";
 import { interpolateTideHeight } from "../forecast/tides.js";
-import { ENERGY_SURFABLE } from "../forecast/config.js";
+import { classifyWind } from "../forecast/surfCheck.js";
+import {
+  ENERGY_SURFABLE,
+  DAYLIGHT_START_HOUR,
+  DAYLIGHT_END_HOUR,
+} from "../forecast/config.js";
 
 /**
  * Minimum surfable height — derived from the energy gate (200 J/m2).
  * Hs = sqrt(E * 16 / (rho * g)) ≈ 0.56m.
- * This line stays on the chart as a simple visual reference.
  * The rating system uses wave power (not energy) but this height
  * threshold remains valid as the isSurfable() pre-filter.
  */
@@ -26,185 +33,390 @@ const MIN_SURFABLE_HEIGHT = Math.sqrt(
   (ENERGY_SURFABLE * 16) / (1025 * 9.81)
 );
 
-function shortDate(date) {
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  return `${days[date.getDay()]} ${date.getDate()}`;
-}
+/** Rating → translucent fill for surf window bands. */
+const WINDOW_FILLS = {
+  great: "rgba(20, 184, 166, 0.14)",
+  good: "rgba(8, 145, 178, 0.14)",
+  fair: "rgba(245, 158, 11, 0.10)",
+};
 
+/** Wind type → bar color for the wind strip. */
+const WIND_COLORS = {
+  offshore: "#059669",
+  cross: "#d97706",
+  onshore: "#dc2626",
+};
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/**
+ * Format a Date to "Mon 14 · 08:00" for the tooltip header.
+ */
 function fullDateTime(date) {
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const hh = String(date.getHours()).padStart(2, "0");
-  return `${days[date.getDay()]} ${date.getDate()} ${hh}:00`;
+  return `${DAYS[date.getDay()]} ${date.getDate()} · ${hh}:00`;
 }
 
 /**
- * Custom tooltip showing both offshore and nearshore values.
+ * Check if an hour falls within daylight (uses fractional hours).
  */
+function isDaylightHour(date) {
+  const h = date.getHours() + date.getMinutes() / 60;
+  return h >= DAYLIGHT_START_HOUR && h < DAYLIGHT_END_HOUR;
+}
+
+// ─── Shared X-axis tick formatter ────────────────────────────────
+// Shows "Mon 14" at midnight, "06"/"12"/"18" at other 6h marks.
+
+function xTickFormatter(index, chartData) {
+  if (!chartData[index]) return "";
+  const date = chartData[index].date;
+  const hour = date.getHours();
+  if (hour === 0) return `${DAYS[date.getDay()]} ${date.getDate()}`;
+  return String(hour).padStart(2, "0");
+}
+
+// ─── Tooltip ─────────────────────────────────────────────────────
+
 const ChartTooltip = ({ active, payload }) => {
   if (!active || !payload || !payload.length) return null;
+  const d = payload[0].payload;
+  if (!d.date) return null;
 
-  const data = payload[0].payload;
+  const sizeLabel = d.swellHeight > 0 ? localSizeLabel(d.swellHeight) : "Flat";
+  const windLabel = d.windDir != null
+    ? `${classifyWind(d.windDir).label} ${Math.round(d.windSpeed)} km/h`
+    : "—";
+
   return (
     <div className="bg-slate-900 border border-slate-700 rounded-xl shadow-lg p-3 text-sm text-white">
-      <p className="font-medium">{fullDateTime(data.date)}</p>
+      <p className="font-medium">{fullDateTime(d.date)}</p>
       <p className="text-cyan-400">
-        Waves: {data.swellHeight.toFixed(2)}m @ {data.swellPeriod.toFixed(1)}s
+        Waves: {sizeLabel} ({d.swellHeight.toFixed(2)}m @ {d.swellPeriod.toFixed(1)}s)
       </p>
-      <p className="text-teal-400">
-        Tide: {data.tideHeight.toFixed(2)}m
-      </p>
-      <p className="text-slate-500 text-xs">
-        Offshore: {data.offshoreHeight.toFixed(2)}m
-      </p>
+      <p className="text-slate-300">Wind: {windLabel}</p>
+      <p className="text-teal-400">Tide: {d.tideHeight.toFixed(2)}m</p>
     </div>
   );
 };
 
-const SwellTideChart = () => {
-  const { offshoreData, swellData, tideData, loading, error } = useForecastData();
+// ─── Component ───────────────────────────────────────────────────
 
-  // Build chart data with both offshore and nearshore values
+const SwellTideChart = () => {
+  const {
+    offshoreData,
+    swellData,
+    tideData,
+    windData,
+    surfWindows,
+    loading,
+    error,
+  } = useForecastData();
+
+  // Build hourly chart data (every point, not every 3rd)
   const chartData = useMemo(() => {
     if (!swellData.length) return [];
 
-    return swellData
-      .filter((_, i) => i % 3 === 0)
-      .map((swell, idx) => {
-        // Find matching offshore data point (same index after filtering)
-        const offshoreIdx = idx * 3;
-        const offshore = offshoreData[offshoreIdx] || swell;
+    // Wind lookup by ISO hour
+    const windByHour = new Map();
+    for (const w of windData) {
+      windByHour.set(w.time.toISOString().slice(0, 13), w);
+    }
 
-        return {
-          timeLabel: shortDate(swell.time),
-          date: swell.time,
-          offshoreHeight: offshore.height,
-          offshoreEnergy: waveEnergy(offshore.height),
-          swellHeight: swell.height,
-          swellPeriod: swell.period,
-          energy: waveEnergy(swell.height),
-          tideHeight: interpolateTideHeight(swell.time, tideData),
-        };
-      });
-  }, [offshoreData, swellData, tideData]);
+    return swellData.map((swell, i) => {
+      const offshore = offshoreData[i] || swell;
+      const wind = windByHour.get(swell.time.toISOString().slice(0, 13));
+      const tideH = interpolateTideHeight(swell.time, tideData);
 
-  // X-axis ticks: one label per day
-  const dayTicks = useMemo(() => {
-    if (!chartData.length) return [];
+      return {
+        idx: i,
+        date: swell.time,
+        swellHeight: swell.height,
+        swellPeriod: swell.period,
+        offshoreHeight: offshore.height,
+        tideHeight: tideH,
+        windSpeed: wind ? wind.speed : null,
+        windDir: wind ? wind.direction : null,
+        // Wind bar: always 1 for uniform height; color comes from Cell
+        windBar: wind ? 1 : 0,
+        isNight: !isDaylightHour(swell.time),
+      };
+    });
+  }, [offshoreData, swellData, tideData, windData]);
+
+  // X-axis ticks at every 6-hour mark
+  const sixHourTicks = useMemo(() => {
     const ticks = [];
-    let lastDay = -1;
     for (let i = 0; i < chartData.length; i++) {
-      const day = chartData[i].date.getDate();
-      if (day !== lastDay) {
-        ticks.push(i);
-        lastDay = day;
-      }
+      if (chartData[i].date.getHours() % 6 === 0) ticks.push(i);
     }
     return ticks;
   }, [chartData]);
 
+  // Surf window bands: find start/end indices in chartData
+  const windowBands = useMemo(() => {
+    if (!chartData.length || !surfWindows.length) return [];
+
+    return surfWindows.map((win) => {
+      const startMs = win.start.getTime();
+      const endMs = win.end.getTime();
+      let startIdx = chartData.findIndex((d) => d.date.getTime() >= startMs);
+      let endIdx = chartData.findIndex((d) => d.date.getTime() >= endMs);
+      if (startIdx < 0) startIdx = 0;
+      if (endIdx < 0) endIdx = chartData.length - 1;
+      return { x1: startIdx, x2: endIdx, rating: win.rating };
+    });
+  }, [chartData, surfWindows]);
+
+  // Night bands: group consecutive night hours into ranges
+  const nightBands = useMemo(() => {
+    if (!chartData.length) return [];
+    const bands = [];
+    let nightStart = null;
+    for (let i = 0; i < chartData.length; i++) {
+      if (chartData[i].isNight) {
+        if (nightStart === null) nightStart = i;
+      } else if (nightStart !== null) {
+        bands.push({ x1: nightStart, x2: i });
+        nightStart = null;
+      }
+    }
+    if (nightStart !== null) bands.push({ x1: nightStart, x2: chartData.length - 1 });
+    return bands;
+  }, [chartData]);
+
+  // Tide high/low annotations: find events within the chart range
+  const tideAnnotations = useMemo(() => {
+    if (!chartData.length || !tideData.length) return [];
+    const chartStart = chartData[0].date.getTime();
+    const chartEnd = chartData[chartData.length - 1].date.getTime();
+
+    return tideData
+      .filter((t) => {
+        const ms = t.time.getTime();
+        return ms >= chartStart && ms <= chartEnd;
+      })
+      .map((t) => {
+        // Find closest chart index
+        const ms = t.time.getTime();
+        let closest = 0;
+        let minDist = Infinity;
+        for (let i = 0; i < chartData.length; i++) {
+          const dist = Math.abs(chartData[i].date.getTime() - ms);
+          if (dist < minDist) { minDist = dist; closest = i; }
+        }
+        const hh = String(t.time.getHours()).padStart(2, "0");
+        const mm = String(t.time.getMinutes()).padStart(2, "0");
+        const symbol = t.type === "high" ? "▲" : "▼";
+        return {
+          idx: closest,
+          label: `${symbol} ${hh}:${mm} ${t.height.toFixed(1)}m`,
+          type: t.type,
+        };
+      });
+  }, [chartData, tideData]);
+
   if (loading || error || !chartData.length) return null;
+
+  // Shared margin so all panels align horizontally
+  const margin = { top: 5, right: 20, left: 0, bottom: 0 };
 
   return (
     <section className="bg-white/80 backdrop-blur-sm border border-slate-200/60 rounded-2xl shadow-lg shadow-slate-200/50 p-6 md:p-8 max-w-5xl mx-auto my-6">
       <h2 className="text-xl font-bold mb-2 tracking-tight text-slate-900">
-        Swell &amp; Tide — 7 Days
+        Forecast Chart — 7 Days
       </h2>
       <p className="text-sm text-slate-500 mb-4">
-        Wave size at the beach, tide, and surfable minimum for the next 7 days.
+        Wave size at the beach, wind and tide for the next 7 days.
       </p>
 
-      <ResponsiveContainer width="100%" height={320}>
-        <LineChart
-          data={chartData}
-          margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
-        >
+      {/* ── Swell panel (main) ── */}
+      <ResponsiveContainer width="100%" height={220}>
+        <LineChart data={chartData} margin={margin}>
           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
 
+          {/* Night shading — behind everything */}
+          {nightBands.map((b, i) => (
+            <ReferenceArea
+              key={`night-${i}`}
+              x1={b.x1}
+              x2={b.x2}
+              fill="rgba(15,23,42,0.06)"
+              strokeOpacity={0}
+            />
+          ))}
+
+          {/* Surf window shading — colored by rating */}
+          {windowBands.map((b, i) => (
+            <ReferenceArea
+              key={`win-${i}`}
+              x1={b.x1}
+              x2={b.x2}
+              fill={WINDOW_FILLS[b.rating] || "rgba(0,0,0,0.05)"}
+              strokeOpacity={0}
+            />
+          ))}
+
           <XAxis
-            dataKey="timeLabel"
-            tick={{ fontSize: 12 }}
-            interval="preserveStartEnd"
-            ticks={dayTicks.map((i) => chartData[i]?.timeLabel)}
+            dataKey="idx"
+            tick={{ fontSize: 10 }}
+            ticks={sixHourTicks}
+            tickFormatter={(idx) => xTickFormatter(idx, chartData)}
+            stroke="#94a3b8"
           />
 
-          {/* Left Y axis: swell height */}
           <YAxis
-            yAxisId="swell"
-            tick={{ fontSize: 12 }}
+            tick={{ fontSize: 11 }}
             domain={[0, "auto"]}
             label={{
-              value: "Swell (m)",
+              value: "Waves (m)",
               angle: -90,
               position: "insideLeft",
-              style: { fontSize: 11, fill: "#64748b" },
+              style: { fontSize: 10, fill: "#64748b" },
             }}
-          />
-
-          {/* Right Y axis: tide height */}
-          <YAxis
-            yAxisId="tide"
-            orientation="right"
-            tick={{ fontSize: 12 }}
-            domain={[0, "auto"]}
-            label={{
-              value: "Tide (m)",
-              angle: 90,
-              position: "insideRight",
-              style: { fontSize: 11, fill: "#64748b" },
-            }}
+            stroke="#94a3b8"
           />
 
           <Tooltip content={<ChartTooltip />} />
-          <Legend />
 
-          {/* Minimum surfable height reference line */}
+          {/* Min surfable threshold */}
           <ReferenceLine
-            yAxisId="swell"
             y={MIN_SURFABLE_HEIGHT}
             stroke="#f59e0b"
             strokeDasharray="6 4"
             label={{
               value: "Min. surfable",
               position: "right",
-              style: { fontSize: 10, fill: "#f59e0b" },
+              style: { fontSize: 9, fill: "#f59e0b" },
             }}
           />
 
-          {/* Offshore swell — raw Open-Meteo data (gray dashed) */}
+          {/* Offshore (gray dashed) — will be toggleable in C2 */}
           <Line
-            yAxisId="swell"
             type="monotone"
             dataKey="offshoreHeight"
             stroke="#94a3b8"
-            strokeWidth={1.5}
+            strokeWidth={1}
             strokeDasharray="4 3"
             dot={false}
-            name="Offshore (m)"
+            name="Offshore"
           />
 
-          {/* Nearshore swell — after wave transformation (solid cyan) */}
+          {/* Nearshore (cyan solid) — the main wave line */}
           <Line
-            yAxisId="swell"
             type="monotone"
             dataKey="swellHeight"
             stroke="#0891b2"
             strokeWidth={2}
             dot={false}
-            name="Nearshore (m)"
+            name="Nearshore"
+          />
+        </LineChart>
+      </ResponsiveContainer>
+
+      {/* ── Tide panel ── */}
+      <ResponsiveContainer width="100%" height={80}>
+        <LineChart data={chartData} margin={margin}>
+          {/* Night shading */}
+          {nightBands.map((b, i) => (
+            <ReferenceArea
+              key={`tn-${i}`}
+              x1={b.x1}
+              x2={b.x2}
+              fill="rgba(15,23,42,0.06)"
+              strokeOpacity={0}
+            />
+          ))}
+
+          <XAxis dataKey="idx" hide />
+
+          <YAxis
+            tick={{ fontSize: 10 }}
+            domain={[0, "auto"]}
+            label={{
+              value: "Tide",
+              angle: -90,
+              position: "insideLeft",
+              style: { fontSize: 10, fill: "#64748b" },
+            }}
+            stroke="#94a3b8"
+            width={40}
           />
 
-          {/* Tide height */}
+          {/* High/low tide annotations */}
+          {tideAnnotations.map((a, i) => (
+            <ReferenceLine
+              key={`ta-${i}`}
+              x={a.idx}
+              stroke={a.type === "high" ? "#94a3b8" : "#cbd5e1"}
+              strokeDasharray="2 2"
+              label={{
+                value: a.label,
+                position: "top",
+                style: {
+                  fontSize: 8,
+                  fill: a.type === "high" ? "#64748b" : "#94a3b8",
+                },
+              }}
+            />
+          ))}
+
           <Line
-            yAxisId="tide"
             type="monotone"
             dataKey="tideHeight"
             stroke="#14b8a6"
             strokeWidth={1.5}
             dot={false}
-            name="Tide (m)"
           />
         </LineChart>
       </ResponsiveContainer>
+
+      {/* ── Wind strip ── */}
+      <ResponsiveContainer width="100%" height={36}>
+        <BarChart data={chartData} margin={margin} barCategoryGap={0}>
+          <XAxis dataKey="idx" hide />
+          <YAxis hide domain={[0, 1]} />
+
+          <Bar dataKey="windBar" isAnimationActive={false}>
+            {chartData.map((d, i) => {
+              if (d.windDir == null) {
+                return <Cell key={i} fill="transparent" />;
+              }
+              const wType = classifyWind(d.windDir).type;
+              // Stronger wind → more opaque (0.3 to 0.9)
+              const speed = d.windSpeed || 0;
+              const opacity = Math.min(0.9, 0.3 + (speed / 40) * 0.6);
+              const color = WIND_COLORS[wType] || "#94a3b8";
+              return (
+                <Cell
+                  key={i}
+                  fill={color}
+                  fillOpacity={opacity}
+                />
+              );
+            })}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+
+      {/* Wind legend */}
+      <div className="flex gap-4 justify-center mt-1 text-xs text-slate-500">
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-3 rounded" style={{ backgroundColor: WIND_COLORS.offshore, opacity: 0.7 }} />
+          Offshore
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-3 rounded" style={{ backgroundColor: WIND_COLORS.cross, opacity: 0.7 }} />
+          Cross
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-3 rounded" style={{ backgroundColor: WIND_COLORS.onshore, opacity: 0.7 }} />
+          Onshore
+        </span>
+        <span className="text-slate-400 ml-2">
+          Darker = stronger wind
+        </span>
+      </div>
     </section>
   );
 };

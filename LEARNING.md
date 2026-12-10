@@ -125,6 +125,9 @@ New terms and concepts encountered in this project.
 | **CORS (Cross-Origin Resource Sharing)** | A browser security mechanism that blocks requests to different domains unless the server explicitly allows it. Open-Meteo's API sets CORS headers, so we can call it directly from the browser. Many APIs don't allow this — you'd need a backend proxy. |
 | **Fractional hour** | Representing time as a decimal number for easy comparison. 18:30 becomes 18.5 (hours + minutes/60). Simpler than comparing hours and minutes separately. Used for the daylight filter: `hour >= 5 && hour < 18.5`. |
 | **Data-layer filtering** | Filtering data before it reaches the UI, inside business logic rather than in components. Prevents invalid data from leaking through and keeps the display layer simple. In Laravel terms: filtering in the Service/Repository, not in the Blade view. |
+| **ReferenceArea (Recharts)** | A Recharts component that draws a shaded rectangle between two X or Y values. Used to highlight surf windows (colored by rating) and darken night hours on the chart. Unlike ReferenceLine (a single line), ReferenceArea fills a range — useful for showing "this block of time is surfable." |
+| **Stacked chart panels** | A layout pattern where multiple Recharts charts share the same X-axis data but are rendered as separate `<ResponsiveContainer>` blocks. Each panel has its own Y-axis and height. This separates concerns (swell vs tide vs wind) without the dual Y-axis confusion. The panels align because they use the same data array and numeric index as `dataKey`. |
+| **Cell (Recharts)** | A Recharts component used inside `<Bar>` to color individual bars differently. Each `<Cell>` gets its own `fill` and `fillOpacity` based on the data point. Used in the wind strip to color each hourly bar by wind type (green/amber/red) with opacity tied to wind speed. |
 
 ---
 
