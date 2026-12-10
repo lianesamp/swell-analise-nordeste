@@ -15,7 +15,7 @@ import {
 } from "recharts";
 import { useForecastData } from "../hooks/useForecastData";
 import { waveEnergy, localSizeLabel } from "../forecast/rules.js";
-import { interpolateTideHeight } from "../forecast/tides.js";
+import { interpolateTideHeight, findBracketingTides } from "../forecast/tides.js";
 import { classifyWind } from "../forecast/surfCheck.js";
 import {
   ENERGY_SURFABLE,
@@ -105,7 +105,9 @@ const ChartTooltip = ({ active, payload }) => {
         Waves: {sizeLabel} ({d.swellHeight.toFixed(2)}m @ {d.swellPeriod.toFixed(1)}s)
       </p>
       <p className="text-slate-300">Wind: {windLabel}</p>
-      <p className="text-teal-400">Tide: {d.tideHeight.toFixed(2)}m</p>
+      <p className="text-teal-400">
+        Tide: {d.tideHeight.toFixed(2)}m{d.tideTrend ? `, ${d.tideTrend}` : ""}{d.nextTideLabel ? ` (${d.nextTideLabel})` : ""}
+      </p>
     </div>
   );
 };
@@ -140,6 +142,18 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
       const wind = windByHour.get(swell.time.toISOString().slice(0, 13));
       const tideH = interpolateTideHeight(swell.time, tideData);
 
+      // Tide trend for tooltip: "rising"/"falling" + next event label
+      let tideTrend = "";
+      let nextTideLabel = "";
+      const { before, after } = findBracketingTides(swell.time, tideData);
+      if (before && after) {
+        tideTrend = before.type === "high" ? "falling" : "rising";
+        const symbol = after.type === "high" ? "▲" : "▼";
+        const hh = String(after.time.getHours()).padStart(2, "0");
+        const mm = String(after.time.getMinutes()).padStart(2, "0");
+        nextTideLabel = `${symbol} ${hh}:${mm}`;
+      }
+
       return {
         idx: i,
         date: swell.time,
@@ -147,6 +161,8 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
         swellPeriod: swell.period,
         offshoreHeight: offshore.height,
         tideHeight: tideH,
+        tideTrend,
+        nextTideLabel,
         windSpeed: wind ? wind.speed : null,
         windDir: wind ? wind.direction : null,
         // Wind bar: always 1 for uniform height; color comes from Cell
@@ -300,6 +316,7 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
           <YAxis
             tick={{ fontSize: 11 }}
             domain={[0, "auto"]}
+            width={45}
             label={{
               value: "Waves (m)",
               angle: -90,
@@ -374,7 +391,7 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
               style: { fontSize: 10, fill: "#64748b" },
             }}
             stroke="#94a3b8"
-            width={40}
+            width={45}
           />
 
           {/* High/low tide annotations */}
@@ -409,7 +426,7 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
       <ResponsiveContainer width="100%" height={36}>
         <BarChart data={chartData} margin={margin} barCategoryGap={0}>
           <XAxis dataKey="idx" hide />
-          <YAxis hide domain={[0, 1]} />
+          <YAxis hide domain={[0, 1]} width={45} />
 
           <Bar dataKey="windBar" isAnimationActive={false}>
             {chartData.map((d, i) => {

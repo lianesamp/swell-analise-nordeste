@@ -159,28 +159,24 @@ describe("localSizeLabel", () => {
     expect(localSizeLabel(0.4)).toBe("Flat");
   });
 
-  it("returns Ankle–knee for small waves", () => {
-    expect(localSizeLabel(0.5)).toBe("Ankle–knee");
-    expect(localSizeLabel(0.6)).toBe("Ankle–knee");
+  it("returns Small for small waves", () => {
+    expect(localSizeLabel(0.5)).toBe("Small");
+    expect(localSizeLabel(0.7)).toBe("Small");
   });
 
-  it("returns Knee–waist for moderate waves", () => {
-    expect(localSizeLabel(0.68)).toBe("Knee–waist");
-    expect(localSizeLabel(0.8)).toBe("Knee–waist");
+  it("returns Fun for moderate waves (classic Iracema)", () => {
+    expect(localSizeLabel(0.8)).toBe("Fun");
+    expect(localSizeLabel(1.03)).toBe("Fun");
+    expect(localSizeLabel(1.3)).toBe("Fun");
   });
 
-  it("returns Waist–chest for good waves", () => {
-    expect(localSizeLabel(0.9)).toBe("Waist–chest");
-    expect(localSizeLabel(1.03)).toBe("Waist–chest");
+  it("returns Solid for strong waves", () => {
+    expect(localSizeLabel(1.5)).toBe("Solid");
+    expect(localSizeLabel(1.8)).toBe("Solid");
   });
 
-  it("returns Chest–head for strong waves", () => {
-    expect(localSizeLabel(1.2)).toBe("Chest–head");
-    expect(localSizeLabel(1.5)).toBe("Chest–head");
-  });
-
-  it("returns Overhead for very large waves", () => {
-    expect(localSizeLabel(1.6)).toBe("Overhead");
-    expect(localSizeLabel(2.0)).toBe("Overhead");
+  it("returns Big for very large waves", () => {
+    expect(localSizeLabel(1.9)).toBe("Big");
+    expect(localSizeLabel(2.5)).toBe("Big");
   });
 });

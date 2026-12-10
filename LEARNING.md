@@ -195,7 +195,37 @@ Decisions made while tuning the live forecast, with reasoning preserved for futu
 | **Wave power (P)** | `P ≈ 0.49 × Hs² × T` (kW/m). Accounts for both height AND period. A 0.6m @ 10s swell has ~2.5× more power than a 0.6m @ 4s chop. This is the metric used for FAIR/GOOD/GREAT ratings because it naturally separates organized swell from short-period mush. The 0.49 constant comes from (ρg²)/(64π). |
 | **Wind/period penalty** | A rating modifier: if the wave period is short (< 6s) AND the wind is cross-shore or onshore, the rating drops one step. Short-period waves are already messy; bad wind makes them worse. Long-period swell is more resilient to wind. |
 | **Minimum window duration** | A configurable filter (default: 2 hours) that removes very short surf windows from the forecast. A 1-hour window at 05:00 with marginal swell isn't a real session — showing it creates false hope. |
-| **Local size descriptor** | A human-readable label ("Ankle–knee", "Waist–chest", etc.) mapped from the model's nearshore Hs. The model outputs statistical wave height (Hs = average of top 1/3 of waves), which doesn't directly match what a surfer sees as "wave face." The mapping is configured as placeholder thresholds in `SIZE_DESCRIPTORS` and should be tuned with real session observations. |
+| **Local size descriptor** | A spot-specific label ("Flat", "Small", "Fun", "Solid", "Big") mapped from the model's nearshore Hs. Replaces generic body-scale labels (Ankle–knee, Waist–chest) which didn't match Iracema's reality. At this sheltered spot, ~1.0m @ 10s is a "Fun" session, not "waist–chest." Thresholds in `SIZE_DESCRIPTORS` will be tuned with real session observations via the observation log. |
 | **Forecast notes (warnings + tags)** | The Notes column in the forecast table carries both safety warnings ("Rocks exposed!", "Starts at dawn") and contextual tags ("Beginner-friendly", "Solid swell — intermediate+"). Each note has a `type` (warning, positive, info, danger) for color-coded rendering. Logic lives in `groupToWindow()`, not in the UI component — keeping business rules out of React. |
 | **Lifting state up** | A core React pattern. When two sibling components need to share state (e.g., table hover → chart highlight), you move the `useState` to their nearest common parent and pass it down as props. Similar to Vue's `$emit` / `v-model` between parent and child, but in React you pass the setter function directly. Here `hoveredWindowIdx` lives in `App.jsx` and flows to both `ForecastIracema` (writes it on hover) and `SwellTideChart` (reads it to highlight bands). |
 | **Optional chaining on callbacks** | `onHoverWindow?.(idx)` — the `?.()` syntax calls the function only if it's not null/undefined. Useful when a callback prop is optional — avoids wrapping every call in `if (onHoverWindow) onHoverWindow(idx)`. Equivalent to Laravel's `optional()` helper or PHP 8's nullsafe operator `?->`. |
+| **Cosine interpolation** | Smooth curve between two points using `(1 - cos(π × f)) / 2` where f is 0→1 fraction. Used for tide height between high/low events. Unlike linear interpolation (straight line = sawtooth), cosine produces an S-curve that matches the natural sinusoidal shape of tides. Think of it as an ease-in-out easing function in CSS animations. |
+| **Rule of twelfths** | A mariner's rule of thumb for tide rise/fall. In each of 6 equal time segments between high and low tide, the height changes by 1/12, 2/12, 3/12, 3/12, 2/12, 1/12. Cosine interpolation mathematically approximates this same pattern. |
+| **Confusion matrix** | A table comparing predicted vs actual classifications. Rows = what the model said, columns = what actually happened. Used in the calibration script to see where the model over- or under-estimates wave size. Common in ML, but here applied to our simple threshold-based model. |
+| **Observation weighting** | Not all observations are equally reliable. An in-water session (weight 3) is more trustworthy than reading conditions from shore (weight 2) or from a webcam/expert assessment (weight 1). The calibration script uses these weights when computing accuracy. |
+| **Config flag pattern** | `BEGINNER_TAG_ENABLED = false` — a boolean in config that disables a feature without removing the code. The logic stays in place but is gated behind the flag. Once enough observation data confirms reliable beginner thresholds, flip it to `true`. Similar to Laravel's feature flags or PHP's `config('features.x')`. |
+
+---
+
+## How to Log a Session
+
+1. **Surf or observe** — Note the date, time window, wave size (Flat / Small / Fun / Solid / Big), overall quality (flat / poor / fair / good / great), and wind conditions.
+2. **Run the snapshot** — `npm run snapshot -- YYYY-MM-DD HH:MM HH:MM` captures what the model predicted for that window. Paste the output into the `model` field. Works for dates up to ~7 days in the past (Open-Meteo limit).
+3. **Add to observations.json** — Open `public/data/observations.json`, copy an existing entry as template, fill in your observed fields.
+4. **Run calibrate** — `npm run calibrate` prints a comparison report showing where the model agrees or disagrees with your observations.
+
+### Observation fields
+
+| Field | Required | Values | Description |
+|-------|----------|--------|-------------|
+| `id` | Yes | string | Unique ID, e.g. "2026-12-11-am" |
+| `date` | Yes | YYYY-MM-DD | Session date |
+| `start` / `end` | Yes | HH:MM | Time window in local time (America/Fortaleza) |
+| `source` | Yes | "in_water" / "from_shore" / "expert_read" | How you observed — affects calibration weight |
+| `observedSize` | Yes | "Flat" / "Small" / "Fun" / "Solid" / "Big" | What you saw at the beach |
+| `observedQuality` | Yes | "flat" / "poor" / "fair" / "good" / "great" | Overall session quality |
+| `observedWind` | No | `{ type, strength }` | Wind type (offshore/cross/onshore) and strength (light/moderate/strong) |
+| `notes` | No | string | Free text — anything notable about the session |
+| `beginnerOk` | No | true / false / null | Would a beginner be fine in these conditions? |
+| `beginnerNotes` | No | string | Why or why not — e.g. "too hollow at low tide" |
+| `model` | No | object | Output from `npm run snapshot` — the model's prediction for this window |

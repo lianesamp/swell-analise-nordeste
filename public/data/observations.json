@@ -1,0 +1,29 @@
+[
+  {
+    "id": "2026-12-11-am",
+    "date": "2026-12-11",
+    "start": "10:00",
+    "end": "14:00",
+    "source": "expert_read",
+    "observedSize": "Fun",
+    "observedQuality": "good",
+    "observedWind": { "type": "cross", "strength": "moderate" },
+    "notes": "Classic Iracema day, NE swell lines wrapping in, sets around 1m at the peak",
+    "beginnerOk": true,
+    "beginnerNotes": "OK for beginners on the inside",
+    "model": {}
+  },
+  {
+    "id": "2026-12-15-am",
+    "date": "2026-12-15",
+    "start": "08:00",
+    "end": "12:00",
+    "source": "expert_read",
+    "observedSize": "Flat",
+    "observedQuality": "flat",
+    "notes": "Confirmed flat, no breaking waves visible",
+    "beginnerOk": null,
+    "beginnerNotes": "",
+    "model": {}
+  }
+]

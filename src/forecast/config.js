@@ -70,28 +70,32 @@ export const WIND_PENALTY_PERIOD_THRESHOLD = 6.0; // seconds
 export const MIN_WINDOW_HOURS = 2;
 
 // --- Local size descriptors ---
-// Maps nearshore Hs (meters) to what a surfer would see at the beach.
-// PLACEHOLDER values — to be tuned with real observations from the
-// observation log. Don't bake in "face ≈ 0.7 × Hs"; let the mapping
-// come from local experience at this sheltered spot.
+// Spot-specific labels for Praia de Iracema, replacing generic body-scale
+// (Ankle–knee, Waist–chest). Tuned so ~1.0m @ 10s reads "Fun" — the
+// classic Iracema session. "Solid" and "Big" are set above current maxes
+// so they don't fire until confirmed by the observation log.
 // Ordered by maxHeight ascending; first match wins.
 export const SIZE_DESCRIPTORS = [
   { maxHeight: 0.4, label: "Flat" },
-  { maxHeight: 0.6, label: "Ankle–knee" },
-  { maxHeight: 0.8, label: "Knee–waist" },
-  { maxHeight: 1.1, label: "Waist–chest" },
-  { maxHeight: 1.5, label: "Chest–head" },
-  { label: "Overhead" },
+  { maxHeight: 0.7, label: "Small" },
+  { maxHeight: 1.3, label: "Fun" },
+  { maxHeight: 1.8, label: "Solid" },
+  { label: "Big" },
 ];
 
 // --- Notes thresholds ---
 // Controls contextual notes in the forecast table.
-// "Beginner-friendly" = small waves + decent period + light/offshore wind.
-// "Solid swell" / "Big swell" = power-based tags for intermediate/advanced.
+// Beginner tag is behind a flag (default OFF) until we have observation data.
+// Solid/Big thresholds raised above this week's max (~5.6 kW/m) so they
+// only fire for genuinely large conditions.
+export const BEGINNER_TAG_ENABLED = false;
+
 export const NOTES_THRESHOLDS = {
   beginnerFriendly: { maxPower: 2.0, minPeriod: 6.0, maxWindSpeed: 15 },
-  solidSwell: { minPower: 3.5 },
-  bigSwell: { minPower: 6.0 },
+  solidSwell: { minPower: 7.0 },
+  bigSwell: { minPower: 10.0 },
+  longPeriod: { minPeriod: 12.0 },
+  crowdLabels: ["Solid", "Big"],
 };
 
 // Legacy energy-based thresholds — kept for the old rateConditions path

@@ -27,6 +27,7 @@ import {
   SPOT_LON,
   MIN_WINDOW_HOURS,
   NOTES_THRESHOLDS,
+  BEGINNER_TAG_ENABLED,
 } from "./config.js";
 import { isSurfable, rateConditions, waveEnergy, wavePower, getWarnings, localSizeLabel } from "./rules.js";
 import { interpolateTideHeight, getTidePhase, findBracketingTides } from "./tides.js";
@@ -450,11 +451,35 @@ function groupToWindow(group, tideData) {
   } else if (roundedPower >= NOTES_THRESHOLDS.solidSwell.minPower) {
     notes.push({ text: "Solid swell — intermediate+", type: "info" });
   } else if (
+    BEGINNER_TAG_ENABLED &&
     roundedPower <= NOTES_THRESHOLDS.beginnerFriendly.maxPower &&
     avgPeriod >= NOTES_THRESHOLDS.beginnerFriendly.minPeriod &&
     windSpeedAvg <= NOTES_THRESHOLDS.beginnerFriendly.maxWindSpeed
   ) {
     notes.push({ text: "Beginner-friendly", type: "positive" });
+  }
+
+  // 4. Period / tide / crowd notes (configurable thresholds)
+  const longPeriodThreshold = NOTES_THRESHOLDS.longPeriod?.minPeriod ?? 12;
+
+  if (avgPeriod >= longPeriodThreshold) {
+    notes.push({ text: "Long, organized rights", type: "positive" });
+  }
+
+  // Check if a low tide event falls within the window
+  const windowHasLowTide = tideData.some(
+    (t) => t.type === "low" && t.time >= group[0].time && t.time <= endTime
+  );
+
+  if (avgPeriod > longPeriodThreshold && windowHasLowTide) {
+    notes.push({ text: "Hollower at low tide — harder for beginners", type: "warning" });
+  }
+
+  if (
+    avgPeriod >= longPeriodThreshold ||
+    (NOTES_THRESHOLDS.crowdLabels || []).includes(sizeLabel)
+  ) {
+    notes.push({ text: "Expect a crowd", type: "info" });
   }
 
   return {

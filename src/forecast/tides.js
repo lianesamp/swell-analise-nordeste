@@ -61,13 +61,16 @@ export function findBracketingTides(time, tides) {
 }
 
 /**
- * Estimate tide height at an arbitrary time using linear interpolation.
+ * Estimate tide height at an arbitrary time using cosine interpolation.
  *
- * Real tides follow a sinusoidal curve, so linear interpolation between
- * high/low events is an approximation — but good enough for "is it too
- * high to surf?" checks. A proper model would use harmonic constituents.
+ * Tides follow a roughly sinusoidal curve between high and low events
+ * (the "rule of twelfths" in sailing). Cosine interpolation produces
+ * a smooth S-curve that matches this shape much better than a straight
+ * line. The formula: height = A + (B - A) × (1 - cos(π × f)) / 2,
+ * where f is the fraction of time elapsed between events A and B.
  *
- * Compare with Laravel: this is like a simple lerp() helper.
+ * Compare with Laravel: think of an Easing function (ease-in-out)
+ * instead of a straight lerp().
  *
  * @param {Date} time - The moment to estimate
  * @param {Array<{ time: Date, height: number, type: string }>} tides
@@ -86,7 +89,8 @@ export function interpolateTideHeight(time, tides) {
   if (totalMs === 0) return before.height;
 
   const fraction = (time - before.time) / totalMs;
-  return before.height + fraction * (after.height - before.height);
+  // Cosine interpolation: smooth S-curve matching the rule of twelfths
+  return before.height + (after.height - before.height) * (1 - Math.cos(Math.PI * fraction)) / 2;
 }
 
 /**
