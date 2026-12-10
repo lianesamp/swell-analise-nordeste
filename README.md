@@ -1,4 +1,4 @@
-# Swell Análise Nordeste
+# Swell Analysis — Northeast Brazil
 
 Real-time surf forecast and 47-year climate analysis for Northeast Brazil's coastline, focused on Praia de Iracema (Fortaleza, Ceará).
 
@@ -7,6 +7,8 @@ Real-time surf forecast and 47-year climate analysis for Northeast Brazil's coas
 ![Tailwind](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss)
 ![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python)
 ![Pydantic](https://img.shields.io/badge/Pydantic-2-E92063)
+
+**[Live Demo](https://swell-analise-nordeste.vercel.app/)**
 
 <!-- TODO: Replace with an actual screenshot of your dashboard -->
 <!-- ![Dashboard screenshot](docs/screenshot.png) -->
@@ -19,7 +21,9 @@ Real-time surf forecast and 47-year climate analysis for Northeast Brazil's coas
 - **Wave transformation physics** — applies shoaling, refraction (Snell's law), and depth-limited breaking (McCowan's criterion) along a real GEBCO bathymetry transect
 - **Tide integration** — overlays Brazilian Navy (Marinha do Brasil) tide predictions with phase detection (draining, low, filling, high)
 - **47-year climate analysis** — processes ERA5 reanalysis data (1979–2025) to calculate swell event probabilities per week, with Wilson Score 95% confidence intervals
-- **Interactive charts** — probability distributions, annual timelines, swell direction breakdowns, surfable window analysis, and sortable event history
+- **6-year season analysis** — full Oct–May season pipeline (2021–2026) with monthly climatology, year×month heatmap, direction seasonality (NE→N transition), and event anatomy (build-up vs decay phases)
+- **ERA5 × WW3 cross-validation** — compares ERA5 reanalysis against NOAA WaveWatch III hindcast (2018–2025) using Spearman correlation and bias metrics
+- **Interactive charts** — probability distributions, annual timelines, swell direction breakdowns, surfable window analysis, monthly heatmaps, seasonality bars with confidence intervals, and sortable event history
 - **Dual implementation** — the same forecast pipeline runs in both JavaScript (browser) and Python (CLI), sharing identical physics and rules
 - **Python CLI** — terminal-based forecast with Rich-formatted tables (`python cli.py check`)
 
@@ -52,6 +56,7 @@ Real-time surf forecast and 47-year climate analysis for Northeast Brazil's coas
 |---|---|
 | **Open-Meteo Marine API** | Real-time 7-day wave forecast (height, period, direction) |
 | **ERA5 / Copernicus CDS** | 47-year historical reanalysis (1979–2025) |
+| **NOAA WW3 (ERDDAP)** | WaveWatch III hindcast for cross-validation (2018–2025) |
 | **Marinha do Brasil** | Tide predictions for Porto de Mucuripe |
 | **GEBCO** | Seafloor bathymetry for the offshore-to-shore transect |
 
@@ -64,7 +69,11 @@ Open-Meteo API ──► fetch_swell ──► wave_transform ──► rules �
                                         │                          │
                  bathymetry.json ───────┘    tide_mucuripe.json ──┘
 
-ERA5 (47 years) ──► Python pipeline ──► CSV exports ──► React (PapaParse) ──► Recharts
+ERA5 (47 years) ──► March pipeline ──► CSV exports ──┐
+                                                      ├──► React (PapaParse) ──► Recharts
+ERA5 (6 seasons) ──► Season pipeline ──► CSV exports ─┘
+
+NOAA WW3 ──► Cross-validation ──► Comparison report
 ```
 
 The forecast engine runs a physics-based pipeline:
@@ -110,16 +119,35 @@ python forecast/cli.py swell
 python forecast/cli.py tides
 ```
 
+### Season analysis pipeline (Front 3)
+
+```bash
+# Run the full pipeline (steps 1–6)
+python doc_swell/scripts/season/cli.py run
+
+# Run from a specific step
+python doc_swell/scripts/season/cli.py run --from-step 3
+
+# Individual steps
+python doc_swell/scripts/season/cli.py consolidate   # step 1: merge NetCDF → CSV
+python doc_swell/scripts/season/cli.py detect         # step 2: detect swell events
+python doc_swell/scripts/season/cli.py climatology    # step 3: monthly stats
+python doc_swell/scripts/season/cli.py compare        # step 4: season comparison
+
+# Show current config
+python doc_swell/scripts/season/cli.py info
+```
+
 ---
 
 ## Project Structure
 
 ```
 src/
-  components/       # 11 React components (forecast, charts, tables)
+  components/       # 15 React components (forecast, charts, tables, heatmaps)
   forecast/         # JS forecast engine (config, rules, surfCheck, waveTransform, tides)
-  hooks/            # useCearaData (CSV loader), useForecastData (live forecast)
-  App.jsx           # Main layout
+  hooks/            # useCearaData, useForecastData, useHistoricalData
+  App.jsx           # Main layout (3 fronts: forecast, March analysis, season analysis)
 
 forecast/           # Python forecast engine (mirrors the JS version)
   cli.py            # Typer CLI with 3 commands
@@ -131,8 +159,23 @@ forecast/           # Python forecast engine (mirrors the JS version)
   fetch_swell.py    # Open-Meteo API client
   tide_mucuripe.py  # Tide interpolation and phase detection
 
-public/data/        # Static CSV/JSON files (climatologia, eventos, tides, bathymetry)
+doc_swell/scripts/          # March pipeline (Front 2): ERA5 consolidation, event detection, WW3 cross-validation
+doc_swell/scripts/season/   # Season pipeline (Front 3): 6-step ETL (consolidate → detect → climatology → compare → direction → anatomy)
+
+public/data/
+  ceara/            # March analysis CSVs (climatologia, eventos, resumo_anual)
+  historical/       # Season analysis CSVs (monthly_climatology, monthly_summary, eventos_season, etc.)
+  bathymetry_iracema.json
 ```
+
+---
+
+## Tests
+
+No automated tests yet. Data quality is validated by:
+- **Pydantic models** — runtime type checking on all pipeline inputs/outputs
+- **ERA5 × WW3 cross-validation** — independent dataset comparison (Spearman correlation, bias, RMSE)
+- **Wilson Score confidence intervals** — statistical uncertainty bounds on all probability estimates
 
 ---
 
@@ -145,6 +188,9 @@ public/data/        # Static CSV/JSON files (climatologia, eventos, tides, bathy
 - **Data validation** — Pydantic models with field/model validators (Python equivalent of Zod)
 - **Dual-language architecture** — maintaining the same physics engine in both JavaScript and Python, understanding the tradeoffs
 - **API integration** — working with Open-Meteo (free, CORS-enabled), understanding rate limits, caching strategies
+- **Multi-step ETL pipelines** — designing a 6-step season pipeline with CLI orchestration, idempotent steps, and incremental downloads
+- **Cross-validation methodology** — comparing two independent datasets (ERA5 vs WW3) to quantify reanalysis reliability
+- **Direction transition analysis** — tracking NE→N swell shift across the season using circular statistics on hourly data
 
 ---
 
