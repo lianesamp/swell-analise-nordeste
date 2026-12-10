@@ -98,8 +98,12 @@ export function isSurfable(swell, tideHeight) {
  * (E = ρgH²/16, height-only) cannot do.
  *
  * Modifiers:
- * - Draining tide boosts the rating one step (sandbars more exposed)
  * - Short period (< 6s) + cross/onshore wind drops the rating one step
+ *
+ * Note: draining tide used to upgrade ratings one step, but was removed
+ * because the tide already gates window detection (0–1.5m). Nearly every
+ * window fell in a draining phase, so the bonus inflated all ratings by
+ * one level and made GOOD ≈ GREAT indistinguishable.
  *
  * @param {{ height: number, direction: number, period: number }} swell
  * @param {number} tideHeight
@@ -113,7 +117,6 @@ export function rateConditions(swell, tideHeight, tidePhase, windClass = null) {
   }
 
   const power = wavePower(swell.height, swell.period);
-  const upgrade = { fair: "good", good: "great" };
   const downgrade = { great: "good", good: "fair" };
 
   // Determine base rating from power thresholds
@@ -122,11 +125,6 @@ export function rateConditions(swell, tideHeight, tidePhase, windClass = null) {
     rating = "great";
   } else if (power >= POWER_THRESHOLDS.good) {
     rating = "good";
-  }
-
-  // Modifier: draining tide upgrades one step
-  if (tidePhase === "draining" && rating !== "great") {
-    rating = upgrade[rating] || rating;
   }
 
   // Modifier: short period + unfavorable wind downgrades one step

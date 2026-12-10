@@ -113,12 +113,18 @@ const ForecastIracema = () => {
 
   const hasWindows = surfWindows.length > 0;
 
-  // Find the best window overall
+  // Find the best window: highest rating, then highest power, then longest duration
   const ratingOrder = { great: 3, good: 2, fair: 1 };
   const bestWindow = hasWindows
-    ? surfWindows.reduce((a, b) =>
-        (ratingOrder[b.rating] || 0) > (ratingOrder[a.rating] || 0) ? b : a
-      )
+    ? surfWindows.reduce((a, b) => {
+        const rA = ratingOrder[a.rating] || 0;
+        const rB = ratingOrder[b.rating] || 0;
+        if (rB !== rA) return rB > rA ? b : a;
+        if (b.powerAvg !== a.powerAvg) return b.powerAvg > a.powerAvg ? b : a;
+        const durA = a.end - a.start;
+        const durB = b.end - b.start;
+        return durB > durA ? b : a;
+      })
     : null;
 
   return (
