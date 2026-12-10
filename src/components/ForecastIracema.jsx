@@ -87,16 +87,17 @@ function buildForecastDays() {
   return days;
 }
 
-const ForecastIracema = () => {
+const ForecastIracema = ({ hoveredWindowIdx = null, onHoverWindow = null }) => {
   const { surfWindows, loading, error } = useForecastData();
 
-  // Group windows by date key
+  // Group windows by date key, keeping global index for hover linking
   const windowsByDate = useMemo(() => {
     const grouped = {};
-    for (const win of surfWindows) {
+    for (let gi = 0; gi < surfWindows.length; gi++) {
+      const win = surfWindows[gi];
       const dateKey = formatDate(win.start);
       if (!grouped[dateKey]) grouped[dateKey] = [];
-      grouped[dateKey].push(win);
+      grouped[dateKey].push({ win, globalIdx: gi });
     }
     return grouped;
   }, [surfWindows]);
@@ -205,10 +206,10 @@ const ForecastIracema = () => {
           </thead>
           <tbody>
             {forecastDays.map((day) => {
-              const windows = windowsByDate[day.dateKey];
+              const entries = windowsByDate[day.dateKey];
 
               // No surf windows for this day — show flat row
-              if (!windows || windows.length === 0) {
+              if (!entries || entries.length === 0) {
                 return (
                   <tr
                     key={day.dateKey}
@@ -228,13 +229,18 @@ const ForecastIracema = () => {
               }
 
               // Render each surf window for this day
-              return windows.map((win, i) => {
+              return entries.map(({ win, globalIdx }, i) => {
                 const windClass = classifyWind(win.windDirAvg);
+                const isHovered = hoveredWindowIdx === globalIdx;
 
                 return (
                   <tr
                     key={`${day.dateKey}-${i}`}
-                    className="border-b border-slate-100 hover:bg-cyan-50/40 transition-colors duration-150"
+                    className={`border-b border-slate-100 transition-colors duration-150 cursor-default ${
+                      isHovered ? "bg-cyan-50/70" : "hover:bg-cyan-50/40"
+                    }`}
+                    onMouseEnter={() => onHoverWindow?.(globalIdx)}
+                    onMouseLeave={() => onHoverWindow?.(null)}
                   >
                     {/* Only show date on first window of the day */}
                     <td className="py-2 pr-3 font-medium text-slate-800">

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   ResponsiveContainer,
   LineChart,
@@ -33,11 +33,21 @@ const MIN_SURFABLE_HEIGHT = Math.sqrt(
   (ENERGY_SURFABLE * 16) / (1025 * 9.81)
 );
 
-/** Rating → translucent fill for surf window bands. */
+/** Rating → translucent fill for surf window bands (default / hovered). */
 const WINDOW_FILLS = {
   great: "rgba(20, 184, 166, 0.14)",
   good: "rgba(8, 145, 178, 0.14)",
   fair: "rgba(245, 158, 11, 0.10)",
+};
+const WINDOW_FILLS_HOVER = {
+  great: "rgba(20, 184, 166, 0.35)",
+  good: "rgba(8, 145, 178, 0.35)",
+  fair: "rgba(245, 158, 11, 0.28)",
+};
+const WINDOW_FILLS_DIM = {
+  great: "rgba(20, 184, 166, 0.06)",
+  good: "rgba(8, 145, 178, 0.06)",
+  fair: "rgba(245, 158, 11, 0.04)",
 };
 
 /** Wind type → bar color for the wind strip. */
@@ -102,7 +112,7 @@ const ChartTooltip = ({ active, payload }) => {
 
 // ─── Component ───────────────────────────────────────────────────
 
-const SwellTideChart = () => {
+const SwellTideChart = ({ hoveredWindowIdx = null }) => {
   const {
     offshoreData,
     swellData,
@@ -112,6 +122,8 @@ const SwellTideChart = () => {
     loading,
     error,
   } = useForecastData();
+
+  const [showOffshore, setShowOffshore] = useState(false);
 
   // Build hourly chart data (every point, not every 3rd)
   const chartData = useMemo(() => {
@@ -223,9 +235,21 @@ const SwellTideChart = () => {
 
   return (
     <section className="bg-white/80 backdrop-blur-sm border border-slate-200/60 rounded-2xl shadow-lg shadow-slate-200/50 p-6 md:p-8 max-w-5xl mx-auto my-6">
-      <h2 className="text-xl font-bold mb-2 tracking-tight text-slate-900">
-        Forecast Chart — 7 Days
-      </h2>
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900">
+          Forecast Chart — 7 Days
+        </h2>
+        <button
+          onClick={() => setShowOffshore((v) => !v)}
+          className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+            showOffshore
+              ? "bg-slate-100 border-slate-300 text-slate-700"
+              : "bg-white border-slate-200 text-slate-400 hover:text-slate-600 hover:border-slate-300"
+          }`}
+        >
+          {showOffshore ? "Hide" : "Show"} offshore
+        </button>
+      </div>
       <p className="text-sm text-slate-500 mb-4">
         Wave size at the beach, wind and tide for the next 7 days.
       </p>
@@ -246,16 +270,24 @@ const SwellTideChart = () => {
             />
           ))}
 
-          {/* Surf window shading — colored by rating */}
-          {windowBands.map((b, i) => (
-            <ReferenceArea
-              key={`win-${i}`}
-              x1={b.x1}
-              x2={b.x2}
-              fill={WINDOW_FILLS[b.rating] || "rgba(0,0,0,0.05)"}
-              strokeOpacity={0}
-            />
-          ))}
+          {/* Surf window shading — colored by rating, brighter when hovered */}
+          {windowBands.map((b, i) => {
+            let fill = WINDOW_FILLS[b.rating] || "rgba(0,0,0,0.05)";
+            if (hoveredWindowIdx != null) {
+              fill = i === hoveredWindowIdx
+                ? (WINDOW_FILLS_HOVER[b.rating] || fill)
+                : (WINDOW_FILLS_DIM[b.rating] || fill);
+            }
+            return (
+              <ReferenceArea
+                key={`win-${i}`}
+                x1={b.x1}
+                x2={b.x2}
+                fill={fill}
+                strokeOpacity={0}
+              />
+            );
+          })}
 
           <XAxis
             dataKey="idx"
@@ -291,16 +323,18 @@ const SwellTideChart = () => {
             }}
           />
 
-          {/* Offshore (gray dashed) — will be toggleable in C2 */}
-          <Line
-            type="monotone"
-            dataKey="offshoreHeight"
-            stroke="#94a3b8"
-            strokeWidth={1}
-            strokeDasharray="4 3"
-            dot={false}
-            name="Offshore"
-          />
+          {/* Offshore (gray dashed) — toggled via "Show offshore" */}
+          {showOffshore && (
+            <Line
+              type="monotone"
+              dataKey="offshoreHeight"
+              stroke="#94a3b8"
+              strokeWidth={1}
+              strokeDasharray="4 3"
+              dot={false}
+              name="Offshore"
+            />
+          )}
 
           {/* Nearshore (cyan solid) — the main wave line */}
           <Line

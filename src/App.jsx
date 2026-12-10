@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Navbar from './components/Navbar';
 import BannerCeara from './components/BannerCeara';
 import ForecastIracema from './components/ForecastIracema';
@@ -43,6 +44,8 @@ function SectionHeader({ label, labelColor, title, subtitle }) {
 }
 
 function App() {
+  const [hoveredWindowIdx, setHoveredWindowIdx] = useState(null);
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-cyan-50/30 to-slate-50">
       <Navbar />
@@ -63,8 +66,11 @@ function App() {
             title="Live Forecast — Praia de Iracema"
             subtitle="7-day surf forecast using Open-Meteo marine data, wave transformation physics (shoaling + refraction), and the Mucuripe tide table."
           />
-          <ForecastIracema />
-          <SwellTideChart />
+          <ForecastIracema
+            hoveredWindowIdx={hoveredWindowIdx}
+            onHoverWindow={setHoveredWindowIdx}
+          />
+          <SwellTideChart hoveredWindowIdx={hoveredWindowIdx} />
         </section>
 
         <SectionDivider />
