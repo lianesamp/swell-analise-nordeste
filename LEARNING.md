@@ -121,7 +121,7 @@ New terms and concepts encountered in this project.
 | **URLSearchParams** | A browser API for building query strings safely. `new URLSearchParams({ lat: -3.5 }).toString()` → `"lat=-3.5"`. Handles encoding special characters automatically. Similar to Laravel's `http_build_query()`. |
 | **Hook composition** | Using multiple independent custom hooks in the same app. `useCearaData()` loads historical CSVs, `useForecastData()` loads the live forecast — each manages its own cache and state. Components pick the hook they need. Like having separate Service classes in Laravel that don't depend on each other. |
 | **Dual Y-axis chart** | A Recharts pattern where two lines share the same X axis but have different Y axes (left and right). Used here: swell height (left, meters) and tide height (right, meters). Each `<Line>` specifies `yAxisId` to bind to its axis. |
-| **ReferenceLine** | A Recharts component that draws a horizontal or vertical line at a fixed value. We use it to show the energy threshold (~0.80m swell = 400 J/m²) as a dashed line. Visually separates "surfable" from "flat" on the chart. |
+| **ReferenceLine** | A Recharts component that draws a horizontal or vertical line at a fixed value. We use it to show the energy threshold (~0.56m swell = 200 J/m²) as a dashed line. Visually separates "surfable" from "flat" on the chart. |
 | **CORS (Cross-Origin Resource Sharing)** | A browser security mechanism that blocks requests to different domains unless the server explicitly allows it. Open-Meteo's API sets CORS headers, so we can call it directly from the browser. Many APIs don't allow this — you'd need a backend proxy. |
 | **Fractional hour** | Representing time as a decimal number for easy comparison. 18:30 becomes 18.5 (hours + minutes/60). Simpler than comparing hours and minutes separately. Used for the daylight filter: `hour >= 5 && hour < 18.5`. |
 | **Data-layer filtering** | Filtering data before it reaches the UI, inside business logic rather than in components. Prevents invalid data from leaking through and keeps the display layer simple. In Laravel terms: filtering in the Service/Repository, not in the Blade view. |
@@ -149,3 +149,30 @@ New terms and concepts encountered in this project.
 | **Module-level cache (React hook pattern)** | A technique where the fetched data is stored in a variable outside the hook function (at module scope). Every component that calls the hook shares the same cached data. The first caller triggers the fetch; subsequent callers get the cached result instantly. Used in `useCearaData` and `useHistoricalData`. |
 | **Heatmap (data visualization)** | A grid where cell color represents a value's intensity. Rows = one dimension (years), columns = another (months). Unlike a chart, a heatmap shows two categorical dimensions simultaneously. We built ours as an HTML table with Tailwind background colors — simpler than a custom SVG for grid layouts. |
 | **xr.concat + sortby (NetCDF merge)** | When a dataset is split across multiple NetCDF files (e.g. different hours downloaded separately), you merge them with `xr.concat([ds1, ds2], dim='valid_time')` followed by `.sortby('valid_time')` to restore chronological order. Always check for duplicates after merging — `len(unique_times) == len(total_times)` confirms no overlap. |
+
+---
+
+## Forecast Calibration Log
+
+Decisions made while tuning the live forecast, with reasoning preserved for future reference.
+
+### 2026-12-10: Tide data must cover the forecast window
+
+**Problem**: Dashboard showed "Flat week" despite real surf conditions.
+**Root cause**: `tide_mucuripe_2026.json` only contained Nov 23–30. For December dates, `interpolateTideHeight()` returned the last known value — a high tide at 2.5m — permanently exceeding the 1.5m limit.
+**Fix**: Added full December 2026 data from Marinha do Brasil (DHN).
+**Lesson**: The tide file is static and must be manually updated. If the forecast ever shows all-flat with good swell on the chart, check if the tide JSON covers the current dates.
+
+### 2026-12-10: Swell-only vs total wave height
+
+**Problem**: Dec 15–17 showed GOOD/GREAT surf, but SurfGuru and local experience confirmed flat conditions.
+**Root cause**: The API variable `wave_height` includes trade-wind chop from ESE (~1.4m constant). This wind sea doesn't reach north-facing Iracema, but it inflated the energy calculation. Using `swell_wave_direction` for direction (which correctly filtered N/NE) but `wave_height` for energy (which included ESE chop) created a mismatch.
+**Fix**: Switched to `swell_wave_height` and `swell_wave_period` — isolating the actual N/NE swell component. Recalibrated thresholds: ENERGY_SURFABLE 400→200 J/m², rating tiers adjusted proportionally.
+**Validation**: Dec 11 (real surf) → 3 surfable hours at low tide. Dec 15 (confirmed flat) → 0 surfable hours.
+
+### Known limitation: Refraction gap at oblique ENE angles
+
+**Symptom**: On Dec 11, the real surf window is ~09:30–14:00 (continuous), but the dashboard splits it into two (10:00–12:00 + 14:00–15:00), dropping hours 12:00–13:00.
+**Cause**: At 12:00–13:00, swell direction is ~41–50° (ENE). The wave transformation model applies Snell's law refraction, which significantly reduces height at oblique angles to Iracema's north-facing shore (shore-normal = 0°). The nearshore energy dips just below the 200 J/m² threshold for those 2 hours.
+**Why not fix it now**: The refraction physics is correct — ENE swell IS reduced at this beach. The model may be slightly over-aggressive because: (a) the GEBCO transect has 500m resolution, missing local bathymetry features that could focus energy, and (b) real wave breaking is more complex than the linear 1D model. Lowering the threshold or increasing gap tolerance would fix this case but could add false positives on flat days. Better to accumulate more comparison data before adjusting.
+**Future options**: (1) Increase gap tolerance from 1h to 2h, (2) lower threshold to ~180 J/m², or (3) add a higher-resolution bathymetry transect.
