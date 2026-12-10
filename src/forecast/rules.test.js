@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { rateConditions, wavePower, waveEnergy } from "./rules.js";
+import { rateConditions, wavePower, waveEnergy, localSizeLabel } from "./rules.js";
 
 // --- Helper: build a swell object ---
 function swell(height, period, direction = 10) {
@@ -150,5 +150,37 @@ describe("best session selection", () => {
       { rating: "great", powerAvg: 5.0, start: 0, end: 8, day: "Long" },
     ];
     expect(selectBest(windows).day).toBe("Long");
+  });
+});
+
+describe("localSizeLabel", () => {
+  it("returns Flat for very small waves", () => {
+    expect(localSizeLabel(0.3)).toBe("Flat");
+    expect(localSizeLabel(0.4)).toBe("Flat");
+  });
+
+  it("returns Ankle–knee for small waves", () => {
+    expect(localSizeLabel(0.5)).toBe("Ankle–knee");
+    expect(localSizeLabel(0.6)).toBe("Ankle–knee");
+  });
+
+  it("returns Knee–waist for moderate waves", () => {
+    expect(localSizeLabel(0.68)).toBe("Knee–waist");
+    expect(localSizeLabel(0.8)).toBe("Knee–waist");
+  });
+
+  it("returns Waist–chest for good waves", () => {
+    expect(localSizeLabel(0.9)).toBe("Waist–chest");
+    expect(localSizeLabel(1.03)).toBe("Waist–chest");
+  });
+
+  it("returns Chest–head for strong waves", () => {
+    expect(localSizeLabel(1.2)).toBe("Chest–head");
+    expect(localSizeLabel(1.5)).toBe("Chest–head");
+  });
+
+  it("returns Overhead for very large waves", () => {
+    expect(localSizeLabel(1.6)).toBe("Overhead");
+    expect(localSizeLabel(2.0)).toBe("Overhead");
   });
 });

@@ -19,6 +19,7 @@ import {
   G,
   POWER_THRESHOLDS,
   WIND_PENALTY_PERIOD_THRESHOLD,
+  SIZE_DESCRIPTORS,
 } from "./config.js";
 
 /**
@@ -137,6 +138,30 @@ export function rateConditions(swell, tideHeight, tidePhase, windClass = null) {
   }
 
   return rating;
+}
+
+/**
+ * Map nearshore wave height to a surfer-readable size descriptor.
+ *
+ * Uses the SIZE_DESCRIPTORS config (ordered by maxHeight). Returns the
+ * label of the first descriptor whose maxHeight exceeds the given height,
+ * or the last descriptor (no maxHeight = catch-all) for very large waves.
+ *
+ * These are placeholder mappings — to be tuned with real session
+ * observations. The model's Hs is a statistical measure, not the
+ * "face height" a surfer sees. Local calibration will refine this.
+ *
+ * @param {number} height - Nearshore significant wave height in meters
+ * @returns {string} e.g. "Knee–waist", "Chest–head", "Overhead"
+ */
+export function localSizeLabel(height) {
+  for (const desc of SIZE_DESCRIPTORS) {
+    if (desc.maxHeight != null && height <= desc.maxHeight) {
+      return desc.label;
+    }
+  }
+  // Last descriptor has no maxHeight — catch-all for large waves
+  return SIZE_DESCRIPTORS[SIZE_DESCRIPTORS.length - 1].label;
 }
 
 /**

@@ -69,6 +69,31 @@ export const WIND_PENALTY_PERIOD_THRESHOLD = 6.0; // seconds
 // as FAIR but is not a real surf session for this spot.
 export const MIN_WINDOW_HOURS = 2;
 
+// --- Local size descriptors ---
+// Maps nearshore Hs (meters) to what a surfer would see at the beach.
+// PLACEHOLDER values — to be tuned with real observations from the
+// observation log. Don't bake in "face ≈ 0.7 × Hs"; let the mapping
+// come from local experience at this sheltered spot.
+// Ordered by maxHeight ascending; first match wins.
+export const SIZE_DESCRIPTORS = [
+  { maxHeight: 0.4, label: "Flat" },
+  { maxHeight: 0.6, label: "Ankle–knee" },
+  { maxHeight: 0.8, label: "Knee–waist" },
+  { maxHeight: 1.1, label: "Waist–chest" },
+  { maxHeight: 1.5, label: "Chest–head" },
+  { label: "Overhead" },
+];
+
+// --- Notes thresholds ---
+// Controls contextual notes in the forecast table.
+// "Beginner-friendly" = small waves + decent period + light/offshore wind.
+// "Solid swell" / "Big swell" = power-based tags for intermediate/advanced.
+export const NOTES_THRESHOLDS = {
+  beginnerFriendly: { maxPower: 2.0, minPeriod: 6.0, maxWindSpeed: 15 },
+  solidSwell: { minPower: 3.5 },
+  bigSwell: { minPower: 6.0 },
+};
+
 // Legacy energy-based thresholds — kept for the old rateConditions path
 // and for reference. Will be removed once power is fully validated.
 export const RATING_THRESHOLDS = {

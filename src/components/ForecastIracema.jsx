@@ -27,6 +27,18 @@ const WIND_STYLES = {
 };
 
 /**
+ * Note type → Tailwind color classes for the Notes column.
+ * Each note carries a type ("warning", "positive", "info", "danger")
+ * so the component can render it with the right color.
+ */
+const NOTE_STYLES = {
+  warning:  "text-amber-600",
+  positive: "text-emerald-600",
+  info:     "text-cyan-700",
+  danger:   "text-red-600",
+};
+
+/**
  * Format a Date to a readable string like "Mon 24/11".
  * @param {Date} date
  * @returns {string}
@@ -48,6 +60,17 @@ function formatTime(date) {
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
+}
+
+/**
+ * Capitalize the first letter of a string.
+ * Used to turn "low at 12:40" → "Low at 12:40".
+ * @param {string} str
+ * @returns {string}
+ */
+function capitalize(str) {
+  if (!str) return str;
+  return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
 /**
@@ -81,9 +104,9 @@ const ForecastIracema = () => {
   // All 7 forecast days (including flat ones)
   const forecastDays = useMemo(() => buildForecastDays(), []);
 
-  // Check if any window has warnings (to conditionally show column)
-  const anyWarnings = useMemo(
-    () => surfWindows.some((w) => w.warnings.length > 0),
+  // Check if any window has notes (to conditionally show column)
+  const anyNotes = useMemo(
+    () => surfWindows.some((w) => w.notes && w.notes.length > 0),
     [surfWindows]
   );
 
@@ -150,7 +173,7 @@ const ForecastIracema = () => {
               <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${RATING_STYLES[bestWindow.rating]}`}>
                 {bestWindow.rating.toUpperCase()}
               </span>
-              {" "}(up to {bestWindow.swellHeightMax}m)
+              {" "}({bestWindow.sizeLabel}, up to {bestWindow.swellHeightMax}m)
             </p>
           )}
         </div>
@@ -177,7 +200,7 @@ const ForecastIracema = () => {
               <th className="py-2 pr-3">From</th>
               <th className="py-2 pr-3">Wind</th>
               <th className="py-2 pr-3">Tide</th>
-              {anyWarnings && <th className="py-2">Alerts</th>}
+              {anyNotes && <th className="py-2">Notes</th>}
             </tr>
           </thead>
           <tbody>
@@ -195,7 +218,7 @@ const ForecastIracema = () => {
                       {day.dateKey}
                     </td>
                     <td
-                      colSpan={anyWarnings ? 6 : 5}
+                      colSpan={anyNotes ? 6 : 5}
                       className="py-2 text-slate-400 italic"
                     >
                       Flat — no surfable conditions
@@ -227,8 +250,14 @@ const ForecastIracema = () => {
                         {win.rating.toUpperCase()}
                       </span>
                     </td>
-                    <td className="py-2 pr-3 text-slate-600">
-                      up to {win.swellHeightMax}m @ {win.swellPeriodAvg}s
+                    <td className="py-2 pr-3">
+                      <span className="text-slate-800 font-medium">
+                        {win.sizeLabel}
+                      </span>
+                      <br />
+                      <span className="text-xs text-slate-400">
+                        up to {win.swellHeightMax}m @ {win.swellPeriodAvg}s
+                      </span>
                     </td>
                     <td className="py-2 pr-3 text-slate-600">
                       {directionLabel(win.swellDirAvg)}
@@ -240,16 +269,20 @@ const ForecastIracema = () => {
                         : `${win.windSpeedStart}\u2192${win.windSpeedEnd} km/h`}
                     </td>
                     <td className="py-2 pr-3 text-slate-600">
-                      {win.tideHeightAtPeak}m
-                      {win.tideLabel && (
-                        <span className="text-xs text-slate-400 ml-1">
-                          · {win.tideLabel}
-                        </span>
-                      )}
+                      {win.tideLabel
+                        ? capitalize(win.tideLabel)
+                        : `${win.tideHeightAtPeak}m`}
                     </td>
-                    {anyWarnings && (
-                      <td className="py-2 text-xs text-amber-600">
-                        {win.warnings.join("; ")}
+                    {anyNotes && (
+                      <td className="py-2 text-xs">
+                        {(win.notes || []).map((note, j) => (
+                          <span
+                            key={j}
+                            className={`block ${NOTE_STYLES[note.type] || "text-slate-500"}`}
+                          >
+                            {note.text}
+                          </span>
+                        ))}
                       </td>
                     )}
                   </tr>

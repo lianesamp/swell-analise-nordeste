@@ -26,8 +26,9 @@ import {
   SPOT_LAT,
   SPOT_LON,
   MIN_WINDOW_HOURS,
+  NOTES_THRESHOLDS,
 } from "./config.js";
-import { isSurfable, rateConditions, waveEnergy, wavePower, getWarnings } from "./rules.js";
+import { isSurfable, rateConditions, waveEnergy, wavePower, getWarnings, localSizeLabel } from "./rules.js";
 import { interpolateTideHeight, getTidePhase, findBracketingTides } from "./tides.js";
 
 /**
@@ -413,26 +414,47 @@ function groupToWindow(group, tideData) {
   // End time is 1 hour after the last hour in the group
   const endTime = new Date(group[group.length - 1].time.getTime() + 3600000);
 
-  // Human-readable tide info: "0.9m · low at 12:40"
+  // Human-readable tide info: "Low at 12:40"
   const tideLabel = nearestTideLabel(group[0].time, endTime, tideData);
 
-  // Collect unique warnings
-  const allWarnings = [];
+  // Local size descriptor from nearshore max height
+  const sizeLabel = localSizeLabel(maxHeight);
+
+  // Build notes array: { text, type } objects for color-coded display.
+  // Replaces the old plain-string "warnings" array with richer context.
+  const notes = [];
+
+  // 1. Safety warnings from individual hours (rocks, etc.)
   for (const h of group) {
     for (const w of h.warnings) {
-      if (!allWarnings.includes(w)) {
-        allWarnings.push(w);
+      if (!notes.some((n) => n.text === w)) {
+        notes.push({ text: w, type: "warning" });
       }
     }
   }
 
-  // Duration-based warnings
+  // 2. Duration-based warnings
   const durationHours = (endTime - group[0].time) / 3600000;
   if (durationHours <= 1) {
-    allWarnings.push("Very short window");
+    notes.push({ text: "Very short window", type: "warning" });
   }
   if (group[0].time.getHours() < 6) {
-    allWarnings.push("Starts at dawn");
+    notes.push({ text: "Starts at dawn", type: "warning" });
+  }
+
+  // 3. Level-based tags (from config thresholds)
+  const roundedPower = Math.round(avgPower * 10) / 10;
+
+  if (roundedPower >= NOTES_THRESHOLDS.bigSwell.minPower) {
+    notes.push({ text: "Big swell — experienced only", type: "danger" });
+  } else if (roundedPower >= NOTES_THRESHOLDS.solidSwell.minPower) {
+    notes.push({ text: "Solid swell — intermediate+", type: "info" });
+  } else if (
+    roundedPower <= NOTES_THRESHOLDS.beginnerFriendly.maxPower &&
+    avgPeriod >= NOTES_THRESHOLDS.beginnerFriendly.minPeriod &&
+    windSpeedAvg <= NOTES_THRESHOLDS.beginnerFriendly.maxWindSpeed
+  ) {
+    notes.push({ text: "Beginner-friendly", type: "positive" });
   }
 
   return {
@@ -442,14 +464,15 @@ function groupToWindow(group, tideData) {
     swellHeightMax: Math.round(maxHeight * 100) / 100,
     swellPeriodAvg: Math.round(avgPeriod * 10) / 10,
     swellDirAvg: Math.round(avgDir),
+    sizeLabel,
     energyAvg: Math.round(avgEnergy),
-    powerAvg: Math.round(avgPower * 10) / 10, // kW/m, 1 decimal
+    powerAvg: roundedPower, // kW/m, 1 decimal
     tideHeightAtPeak: Math.round(best.tideHeight * 100) / 100,
     tideLabel,
     windSpeedAvg: Math.round(windSpeedAvg),
     windSpeedStart: Math.round(windSpeedStart),
     windSpeedEnd: Math.round(windSpeedEnd),
     windDirAvg: Math.round(windDirAvg),
-    warnings: allWarnings,
+    notes,
   };
 }
