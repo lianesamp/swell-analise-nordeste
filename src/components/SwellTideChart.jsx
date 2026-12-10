@@ -14,7 +14,7 @@ import {
   ReferenceArea,
 } from "recharts";
 import { useForecastData } from "../hooks/useForecastData";
-import { waveEnergy, localSizeLabel } from "../forecast/rules.js";
+import { waveEnergy, wavePower, localSizeLabel } from "../forecast/rules.js";
 import { interpolateTideHeight, findBracketingTides } from "../forecast/tides.js";
 import { classifyWind } from "../forecast/surfCheck.js";
 import {
@@ -88,7 +88,7 @@ function xTickFormatter(index, chartData) {
 
 // ─── Tooltip ─────────────────────────────────────────────────────
 
-const ChartTooltip = ({ active, payload }) => {
+const ChartTooltip = ({ active, payload, technical }) => {
   if (!active || !payload || !payload.length) return null;
   const d = payload[0].payload;
   if (!d.date) return null;
@@ -104,6 +104,11 @@ const ChartTooltip = ({ active, payload }) => {
       <p className="text-cyan-400">
         Waves: {sizeLabel} ({d.swellHeight.toFixed(2)}m @ {d.swellPeriod.toFixed(1)}s)
       </p>
+      {technical && (
+        <p className="text-slate-400 text-xs">
+          Offshore: {d.offshoreHeight.toFixed(2)}m · E: {Math.round(waveEnergy(d.swellHeight))} J/m² · P: {wavePower(d.swellHeight, d.swellPeriod).toFixed(1)} kW/m
+        </p>
+      )}
       <p className="text-slate-300">Wind: {windLabel}</p>
       <p className="text-teal-400">
         Tide: {d.tideHeight.toFixed(2)}m{d.tideTrend ? `, ${d.tideTrend}` : ""}{d.nextTideLabel ? ` (${d.nextTideLabel})` : ""}
@@ -125,7 +130,7 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
     error,
   } = useForecastData();
 
-  const [showOffshore, setShowOffshore] = useState(false);
+  const [showTechnical, setShowOffshore] = useState(false);
 
   // Build hourly chart data (every point, not every 3rd)
   const chartData = useMemo(() => {
@@ -213,19 +218,19 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
     return bands;
   }, [chartData]);
 
-  // Tide high/low annotations: find events within the chart range
+  // Tide high/low annotations: find events within the chart range.
+  // Skip labels that are too close together (< 4 indices apart) to avoid overlap.
   const tideAnnotations = useMemo(() => {
     if (!chartData.length || !tideData.length) return [];
     const chartStart = chartData[0].date.getTime();
     const chartEnd = chartData[chartData.length - 1].date.getTime();
 
-    return tideData
+    const all = tideData
       .filter((t) => {
         const ms = t.time.getTime();
         return ms >= chartStart && ms <= chartEnd;
       })
       .map((t) => {
-        // Find closest chart index
         const ms = t.time.getTime();
         let closest = 0;
         let minDist = Infinity;
@@ -242,6 +247,15 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
           type: t.type,
         };
       });
+
+    // Drop labels that would overlap: keep only if ≥ 4 indices from previous
+    const filtered = [];
+    for (const a of all) {
+      if (filtered.length === 0 || a.idx - filtered[filtered.length - 1].idx >= 4) {
+        filtered.push(a);
+      }
+    }
+    return filtered;
   }, [chartData, tideData]);
 
   if (loading || error || !chartData.length) return null;
@@ -258,12 +272,12 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
         <button
           onClick={() => setShowOffshore((v) => !v)}
           className={`text-xs px-3 py-1 rounded-full border transition-colors ${
-            showOffshore
+            showTechnical
               ? "bg-slate-100 border-slate-300 text-slate-700"
               : "bg-white border-slate-200 text-slate-400 hover:text-slate-600 hover:border-slate-300"
           }`}
         >
-          {showOffshore ? "Hide" : "Show"} offshore
+          {showTechnical ? "Hide" : "Show"} technical details
         </button>
       </div>
       <p className="text-sm text-slate-500 mb-4">
@@ -326,7 +340,7 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
             stroke="#94a3b8"
           />
 
-          <Tooltip content={<ChartTooltip />} />
+          <Tooltip content={<ChartTooltip technical={showTechnical} />} />
 
           {/* Min surfable threshold */}
           <ReferenceLine
@@ -341,7 +355,7 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
           />
 
           {/* Offshore (gray dashed) — toggled via "Show offshore" */}
-          {showOffshore && (
+          {showTechnical && (
             <Line
               type="monotone"
               dataKey="offshoreHeight"
@@ -424,8 +438,8 @@ const SwellTideChart = ({ hoveredWindowIdx = null }) => {
 
       {/* ── Wind strip ── */}
       <ResponsiveContainer width="100%" height={36}>
-        <BarChart data={chartData} margin={margin} barCategoryGap={0}>
-          <XAxis dataKey="idx" hide />
+        <BarChart data={chartData} margin={margin} barCategoryGap="0%" barGap={0}>
+          <XAxis dataKey="idx" hide padding={{ left: 0, right: 0 }} />
           <YAxis hide domain={[0, 1]} width={45} />
 
           <Bar dataKey="windBar" isAnimationActive={false}>
